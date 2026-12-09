@@ -6358,3 +6358,47 @@ pre {
     font-size: 12px;
     color: var(--error-color);
 }
+
+/* Leader-key hint popup (js/ui/shortcut-hints.js) */
+.shortcut-hints {
+    position: fixed;
+    left: 8px;
+    top: 8px;
+    z-index: 10001;
+    padding: 6px 0;
+    min-width: 180px;
+    background: var(--sidebar-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    font-size: 12px;
+    color: var(--text-color);
+    pointer-events: none;
+}
+
+.shortcut-hints[hidden] {
+    display: none;
+}
+
+.shortcut-hints-title {
+    padding: 2px 10px 6px;
+    opacity: 0.7;
+}
+
+.shortcut-hints-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 10px;
+}
+
+.shortcut-hints-row kbd {
+    min-width: 54px;
+    padding: 1px 5px;
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    background: var(--bg-color);
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 11px;
+    text-align: center;
+}

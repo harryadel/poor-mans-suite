@@ -1,10 +1,11 @@
 // UI Utilities Module - Setup functions, resize, context menu, undo/redo, export/import
 import { state, actions } from '../core/state.js';
 import { highlightHTTP } from '../core/utils/network.js';
-import { decodeJWT } from '../core/utils/misc.js';
 import { events, EVENT_NAMES } from '../core/events.js';
 import { elements } from './main-ui.js'; // Keep for context menu and undo/redo which need direct element access
 import { SIDEBAR_WIDTH_KEY, SPLIT_RATIO_KEY, readStoredNumber, writeStoredNumber } from './layout-mode.js';
+import { TRANSFORMS, applyTransformToEditable } from './selection-transforms.js';
+import { shortcuts, TRANSFORM_SHORTCUTS } from './keymap.js';
 
 export function updateHistoryButtons() {
     // Update undo/redo buttons (renamed from history buttons)
@@ -276,28 +277,35 @@ export function setupUndoRedo() {
         }
     });
 
-    elements.rawRequestInput.addEventListener('keydown', (e) => {
-        const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
-        const modKey = isMac ? e.metaKey : e.ctrlKey;
+    const input = elements.rawRequestInput;
 
-        // Hotkey: Ctrl/Cmd + Enter → Send request
-        if (modKey && e.key === 'Enter') {
-            e.preventDefault();
-            if (elements.sendBtn) {
-                elements.sendBtn.click();
-            }
-            return;
-        }
-
-        // Hotkeys: Undo / Redo
-        if (modKey && e.key === 'z' && !e.shiftKey && !e.altKey) {
-            e.preventDefault();
-            undo();
-        } else if (modKey && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
-            e.preventDefault();
-            redo();
+    shortcuts.register('editor.send', {
+        target: input,
+        run: () => {
+            if (elements.sendBtn) elements.sendBtn.click();
         }
     });
+    shortcuts.register('editor.undo', { target: input, run: undo });
+    shortcuts.register('editor.redo', { target: input, run: redo });
+    shortcuts.register('editor.redo-alt', { target: input, run: redo });
+
+    // Selection transforms (Ctrl/Cmd+U and the Ctrl/Cmd+E menu)
+    for (const [id, action] of Object.entries(TRANSFORM_SHORTCUTS)) {
+        shortcuts.register(id, {
+            target: input,
+            run: () => {
+                const changed = applyTransformToEditable(input, action, () => {
+                    // Record the pre-edit content, then keep the pending debounce from saving mid-edit
+                    clearTimeout(input.undoTimeout);
+                    saveUndoState();
+                });
+                if (changed) {
+                    saveUndoState();
+                    updateHistoryButtons();
+                }
+            }
+        });
+    }
 }
 
 function saveUndoState() {
@@ -660,40 +668,9 @@ function handleEncodeDecode(action) {
     let transformedText = '';
 
     try {
-        switch (action) {
-            case 'base64-encode':
-                transformedText = btoa(unescape(encodeURIComponent(selectedText)));
-                break;
-            case 'base64-decode':
-                transformedText = decodeURIComponent(escape(atob(selectedText)));
-                break;
-            case 'url-decode':
-                transformedText = decodeURIComponent(selectedText);
-                break;
-            case 'url-encode-key':
-                transformedText = encodeURIComponent(selectedText);
-                break;
-            case 'url-encode-all':
-                transformedText = selectedText.split('').map(char => {
-                    return '%' + char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
-                }).join('');
-                break;
-            case 'url-encode-unicode':
-                transformedText = selectedText.split('').map(char => {
-                    const code = char.charCodeAt(0);
-                    if (code > 127) {
-                        return encodeURIComponent(char);
-                    } else {
-                        return '%' + code.toString(16).toUpperCase().padStart(2, '0');
-                    }
-                }).join('');
-                break;
-            case 'jwt-decode':
-                transformedText = decodeJWT(selectedText);
-                break;
-            default:
-                return;
-        }
+        const transform = TRANSFORMS[action];
+        if (!transform) return;
+        transformedText = transform(selectedText);
 
         // Replace the selected text in the editor
         // Strategy: Try to use the range directly first (fastest and most accurate)

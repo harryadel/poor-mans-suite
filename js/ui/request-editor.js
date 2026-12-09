@@ -8,6 +8,8 @@ import { generateJsonView } from './json-view.js';
 import { events, EVENT_NAMES } from '../core/events.js';
 import { getStatusClass, formatRawResponse } from '../network/response-parser.js';
 import { elements } from './main-ui.js';
+import { applyTransformToTextarea } from './selection-transforms.js';
+import { shortcuts, TRANSFORM_SHORTCUTS } from './keymap.js';
 import {
     activateRepeaterContext,
     getActiveRepeaterContext,
@@ -416,17 +418,21 @@ export function setupRawRequestEditor(rawRequestInput, sendBtn) {
         }
     });
 
-    // Hotkey: Ctrl/Cmd + Enter in raw textarea → Send request
-    rawReqTextarea.addEventListener('keydown', (e) => {
-        const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
-        const modKey = isMac ? e.metaKey : e.ctrlKey;
-        if (modKey && e.key === 'Enter') {
-            e.preventDefault();
-            if (sendBtn) {
-                sendBtn.click();
-            }
+    shortcuts.register('editor.send', {
+        target: rawReqTextarea,
+        run: () => {
+            if (sendBtn) sendBtn.click();
         }
     });
+
+    // Selection transforms (Ctrl/Cmd+U and the Ctrl/Cmd+E menu). Each fires `input`,
+    // which syncs the Pretty view through the listener above.
+    for (const [id, action] of Object.entries(TRANSFORM_SHORTCUTS)) {
+        shortcuts.register(id, {
+            target: rawReqTextarea,
+            run: () => { applyTransformToTextarea(rawReqTextarea, action); }
+        });
+    }
 }
 
 /**

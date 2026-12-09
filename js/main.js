@@ -28,6 +28,7 @@ import { setupFilters } from './ui/filters.js';
 import { setupSidebar } from './ui/sidebar.js';
 import { setupViewTabs } from './ui/view-tabs.js';
 import { setupRawRequestEditor, initLayoutToggle, initPreviewControls } from './ui/request-editor.js';
+import { setupShortcutHints } from './ui/shortcut-hints.js';
 import { setupLayoutMode } from './ui/layout-mode.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -114,6 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupViewTabs();
     initPreviewControls();
     setupRawRequestEditor(elements.rawRequestInput, elements.sendBtn);
+    setupShortcutHints();
     initLayoutToggle(elements.layoutToggleBtn);
     setupLayoutMode();
 

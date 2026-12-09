@@ -92,6 +92,16 @@ Every new feature or behavior change starts as an OpenSpec change under `openspe
 - `openspec list` shows active changes; an empty list means the specs are the full baseline.
 - `openspec/` is excluded from production archives by `scripts/package.js`; keep it that way.
 
+## Keyboard Shortcuts
+
+All panel shortcuts are declared in `js/ui/keymap.js` and dispatched by the registry in `js/core/shortcuts.js`. Do not add `keydown` listeners that match modifier combinations yourself.
+
+- To add a shortcut, add an `id: { keys, description }` entry to `KEYMAP`, then attach behavior with `shortcuts.register(id, { target, when, run })`. `target` limits it to an element; omit it for a panel-wide shortcut.
+- `Mod+Key` is for frequent actions in a focused editor. `Mod+Shift+Key` is for panel layout and navigation and should stay rare, because DevTools uses that space. Families of related actions go behind a leader key (`Mod+E`, then a key, for selection transforms; a letter encodes, Shift plus the letter decodes).
+- `Mod` is `Cmd` on macOS and `Ctrl` elsewhere. A key combination has one meaning across the panel.
+- Burp Suite is an inspiration, not a template: the panel runs inside DevTools, so keys such as `Ctrl+R`, `Ctrl+Shift+I`, and `Ctrl+Shift+U` are unavailable. `RESERVED_STROKES` in `js/core/shortcuts.js` lists what may not be bound and why; extend it when a new conflict is found.
+- `tests/shortcuts.test.js` validates the keymap against these rules. Plain keys without `Mod` (Enter, Escape, arrows) inside one widget remain ordinary local listeners.
+
 ## Finishing Work
 
 - Run relevant targeted tests before publishing a maintained or upstream PR.

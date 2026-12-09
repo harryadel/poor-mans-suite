@@ -2,6 +2,7 @@
 // panel's own size, and runs the compact layout's tabs, drawer, and overflow.
 import { state } from '../core/state.js';
 import { events, EVENT_NAMES } from '../core/events.js';
+import { shortcuts } from './keymap.js';
 
 export const LAYOUT_MODE_KEY = 'poor_mans_suite_layout_mode';
 export const SIDEBAR_WIDTH_KEY = 'poor_mans_suite_sidebar_width';
@@ -461,24 +462,18 @@ export function setupLayoutMode({ observe = defaultObserve, storage, headerFits 
 
     // ----- Keyboard -----------------------------------------------------------
     const onKeydown = (event) => {
-        const mod = event.ctrlKey || event.metaKey;
         if ((event.key === 'Escape' || event.code === 'Escape') && isDrawerOpen()) {
             event.preventDefault();
             closeDrawer();
             return;
         }
-        if (mode !== 'compact' || !mod || !event.shiftKey || event.altKey) return;
-        if (event.code === 'KeyL') {
-            event.preventDefault();
-            toggleDrawer();
-        } else if (event.code === 'Period') {
-            event.preventDefault();
-            cycleTab(1);
-        } else if (event.code === 'Comma') {
-            event.preventDefault();
-            cycleTab(-1);
-        }
     };
+    const inCompact = () => mode === 'compact';
+    const unregisterShortcuts = [
+        shortcuts.register('layout.toggle-request-list', { when: inCompact, run: () => toggleDrawer() }),
+        shortcuts.register('layout.next-tab', { when: inCompact, run: () => cycleTab(1) }),
+        shortcuts.register('layout.previous-tab', { when: inCompact, run: () => cycleTab(-1) })
+    ];
     document.addEventListener('keydown', onKeydown);
     const onDocumentClick = () => closeMenus();
     document.addEventListener('click', onDocumentClick);
@@ -510,6 +505,7 @@ export function setupLayoutMode({ observe = defaultObserve, storage, headerFits 
             paneObservers.forEach(observer => observer.disconnect());
             events.off?.(EVENT_NAMES.UI_REQUEST_SELECTED, onRequestSelected);
             document.removeEventListener('keydown', onKeydown);
+            unregisterShortcuts.forEach((unregister) => unregister());
             document.removeEventListener('click', onDocumentClick);
         }
     };

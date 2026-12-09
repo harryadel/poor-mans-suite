@@ -57,6 +57,7 @@ Poor Man's Suite does not currently have a Chrome Web Store listing. Install it 
 - History, undo/redo, and syntax highlighting for requests/responses.
 - Context menu helpers on the request editor:
   - Convert selected text (Base64, URL encode/decode, JWT decode).
+  - From the keyboard: `Ctrl/Cmd+U` URL-encodes the selection in the request editor. `Ctrl/Cmd+E` opens a key menu for the rest: `U` / `Shift+U` URL encode / decode, `B` / `Shift+B` Base64 encode / decode, `J` JWT decode.
   - **Copy as** full HTTP request in multiple languages: `curl`, PowerShell (`Invoke-WebRequest`), Python (`requests`), and JavaScript `fetch`.
 - Screenshot editor for request/response pairs: full-content capture, side‑by‑side or stacked layout, zoom, highlight and black-box redaction, resizable/movable annotations, keyboard delete, and undo/redo for all edits.
 
