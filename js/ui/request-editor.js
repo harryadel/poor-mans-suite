@@ -3,6 +3,7 @@ import { SPLIT_RATIO_KEY, writeStoredNumber } from './layout-mode.js';
 import { escapeHtml } from '../core/utils/dom.js';
 import { state, actions } from '../core/state.js';
 import { highlightHTTP } from '../core/utils/network.js';
+import { formatJsonBody } from '../core/utils/request-body.js';
 import { generateHexView } from './hex-view.js';
 import { generateJsonView } from './json-view.js';
 import { events, EVENT_NAMES } from '../core/events.js';
@@ -108,16 +109,9 @@ function getOriginalRequestContent(requestIndex) {
         .map(h => `${h.name}: ${h.value}`)
         .join('\n');
 
-    // Body
+    // Body: indented for reading, never re-serialized (see request-body.js)
     if (request.request.postData && request.request.postData.text) {
-        let bodyText = request.request.postData.text;
-        try {
-            const jsonBody = JSON.parse(bodyText);
-            bodyText = JSON.stringify(jsonBody, null, 2);
-        } catch (e) {
-            // Not JSON or invalid JSON, use as-is
-        }
-        rawText += '\n\n' + bodyText;
+        rawText += '\n\n' + formatJsonBody(request.request.postData.text);
     }
     
     return rawText;
@@ -251,16 +245,9 @@ export function selectRequest(index) {
             .map(h => `${h.name}: ${h.value}`)
             .join('\n');
 
-        // Body
+        // Body: indented for reading, never re-serialized (see request-body.js)
         if (state.selectedRequest.request.postData && state.selectedRequest.request.postData.text) {
-            let bodyText = state.selectedRequest.request.postData.text;
-            try {
-                const jsonBody = JSON.parse(bodyText);
-                bodyText = JSON.stringify(jsonBody, null, 2);
-            } catch (e) {
-                // Not JSON or invalid JSON, use as-is
-            }
-            rawText += '\n\n' + bodyText;
+            rawText += '\n\n' + formatJsonBody(state.selectedRequest.request.postData.text);
         }
 
         useHttps = urlObj.protocol === 'https:';

@@ -8,6 +8,7 @@ import { formatRawResponse, getStatusClass } from './response-parser.js';
 import { formatBytes } from '../core/utils/format.js';
 import { renderDiff } from '../core/utils/misc.js';
 import { highlightHTTP } from '../core/utils/network.js';
+import { getCapturedBody, toWireRequestText } from '../core/utils/request-body.js';
 import { generateHexView } from '../ui/hex-view.js'
 import { generateJsonView } from '../ui/json-view.js'
 import { saveEditorState } from '../ui/request-editor.js';
@@ -68,7 +69,9 @@ export async function handleSendRequest() {
     events.emit(EVENT_NAMES.UI_UPDATE_HISTORY_BUTTONS);
 
     try {
-        const { url, options, method, filteredHeaders, bodyText } = parseRequest(rawContent, useHttps);
+        // The editor shows a JSON body indented; an unedited one goes out as captured.
+        const wireContent = toWireRequestText(rawContent, getCapturedBody(ownerRequest));
+        const { url, options, method, filteredHeaders, bodyText } = parseRequest(wireContent, useHttps);
 
         elements.resStatus.textContent = 'Sending...';
         elements.resStatus.className = 'status-badge';

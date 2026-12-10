@@ -176,12 +176,15 @@ export function parseRequest(rawContent, useHttps) {
     const scheme = useHttps ? 'https' : 'http';
     const url = `${scheme}://${host}${path}`;
 
-    // Filter out forbidden headers
+    // Filter out headers the browser sets itself. Origin is deliberately not in
+    // this list: Chrome honors it for an extension with host access to the target
+    // (and ignores it otherwise), and a POST replayed with the extension's own
+    // origin is rejected by servers that check it.
     const forbiddenHeaders = [
         'accept-charset', 'accept-encoding', 'access-control-request-headers',
         'access-control-request-method', 'connection', 'content-length',
         'date', 'dnt', 'expect', 'host', 'keep-alive',
-        'origin', 'referer', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'via'
+        'referer', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'via'
     ];
 
     const filteredHeaders = {};

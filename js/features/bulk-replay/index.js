@@ -5,6 +5,7 @@ import { elements } from '../../ui/main-ui.js';
 import { calculateAttackRequestCount, generateAttackRequests } from './engine.js';
 import { formatBytes } from '../../core/utils/format.js';
 import { highlightHTTP } from '../../core/utils/network.js';
+import { getCapturedBody, toWireRequestText } from '../../core/utils/request-body.js';
 import { renderDiff } from '../../core/utils/misc.js';
 import { escapeHtml } from '../../core/utils/dom.js';
 import { requestReplayPermission } from '../../network/permissions.js';
@@ -1557,7 +1558,8 @@ export function setupBulkReplay() {
                 // But `parseRequest` in network.js is designed for the main editor.
                 // Let's just use fetch directly as in original code for now to minimize risk.
 
-                const lines = requestContent.split('\n');
+                // An unedited JSON body goes out as captured, not as the editor indents it.
+                const lines = toWireRequestText(requestContent, getCapturedBody(runOwner)).split('\n');
                 if (lines.length === 0) throw new Error('No content');
 
                 const requestLine = lines[0].trim();

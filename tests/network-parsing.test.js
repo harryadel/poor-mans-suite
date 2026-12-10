@@ -63,10 +63,49 @@ Custom-Header: value`;
     // Forbidden headers should be filtered out
     expect(result.filteredHeaders).not.toHaveProperty('Connection');
     expect(result.filteredHeaders).not.toHaveProperty('Content-Length');
-    expect(result.filteredHeaders).not.toHaveProperty('Origin');
     // Custom header should be kept
     expect(result.filteredHeaders).toHaveProperty('Custom-Header');
     expect(result.filteredHeaders['Custom-Header']).toBe('value');
+  });
+
+  it('should send the Origin header written in the request', () => {
+    const rawContent = `POST /api/orders HTTP/1.1
+Host: shop.test
+Origin: https://shop.test
+Referer: https://shop.test/cart
+Content-Type: application/json
+
+{"sku":1}`;
+
+    const result = parseRequest(rawContent, true);
+
+    // Chrome honors Origin for an extension with host access; without it a
+    // replayed POST carries the extension's origin and origin checks reject it.
+    expect(result.options.headers['Origin']).toBe('https://shop.test');
+    expect(result.options.headers).not.toHaveProperty('Referer');
+  });
+
+  it('should send an edited Origin header whatever its case', () => {
+    const rawContent = `POST /api/orders HTTP/1.1
+host: shop.test
+origin: https://evil.test
+
+{}`;
+
+    const result = parseRequest(rawContent, true);
+
+    expect(result.options.headers['origin']).toBe('https://evil.test');
+  });
+
+  it('should not add an Origin header to a request without one', () => {
+    const rawContent = `POST /api/orders HTTP/1.1
+Host: shop.test
+
+{}`;
+
+    const result = parseRequest(rawContent, true);
+
+    expect(Object.keys(result.options.headers).map(name => name.toLowerCase())).not.toContain('origin');
   });
 
   it('should filter sec- and proxy- prefixed headers', () => {
