@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     elements: {},
     sendRequest: vi.fn(),
-    saveEditorState: vi.fn()
+    saveEditorState: vi.fn(),
+    refreshActivePreview: vi.fn()
 }));
 
 vi.mock('../js/ui/main-ui.js', () => ({ elements: mocks.elements }));
 vi.mock('../js/network/request-sender.js', () => ({ sendRequest: mocks.sendRequest }));
-vi.mock('../js/ui/request-editor.js', () => ({ saveEditorState: mocks.saveEditorState }));
+vi.mock('../js/ui/request-editor.js', () => ({
+    saveEditorState: mocks.saveEditorState,
+    refreshActivePreview: mocks.refreshActivePreview
+}));
 vi.mock('../js/ui/json-view.js', () => ({
     generateJsonView: () => document.createTextNode('response')
 }));
@@ -29,6 +33,7 @@ describe('request handler Repeater context', () => {
         clearRepeaterContext();
         mocks.sendRequest.mockReset();
         mocks.saveEditorState.mockReset();
+        mocks.refreshActivePreview.mockReset();
 
         const rawRequestInput = document.createElement('div');
         Object.defineProperty(rawRequestInput, 'innerText', {
@@ -89,6 +94,39 @@ describe('request handler Repeater context', () => {
         expect(active.responseText).toBe(state.currentResponse);
         expect(active.responseText).toContain('response body  ');
         expect(contextsAtSave.at(-1)).toBe(active);
+    });
+
+    it('refreshes the Preview tab once the resend response is current', async () => {
+        mocks.sendRequest.mockResolvedValue({
+            duration: 12,
+            size: 8,
+            status: 200,
+            statusText: 'OK',
+            headers: new Headers(),
+            body: '<!DOCTYPE html><title>fresh</title>'
+        });
+        let responseAtRefresh;
+        mocks.refreshActivePreview.mockImplementation(() => {
+            responseAtRefresh = state.currentResponse;
+        });
+
+        await handleSendRequest();
+
+        expect(mocks.refreshActivePreview).toHaveBeenCalledTimes(1);
+        expect(responseAtRefresh).toContain('<title>fresh</title>');
+    });
+
+    it('refreshes the Preview tab when the resend fails', async () => {
+        mocks.sendRequest.mockRejectedValue(new Error('exact failure'));
+        let responseAtRefresh;
+        mocks.refreshActivePreview.mockImplementation(() => {
+            responseAtRefresh = state.currentResponse;
+        });
+
+        await handleSendRequest();
+
+        expect(mocks.refreshActivePreview).toHaveBeenCalledTimes(1);
+        expect(responseAtRefresh).toContain('Error: exact failure');
     });
 
     it('activates and persists the exact raw error representation shown', async () => {
@@ -153,5 +191,6 @@ describe('request handler Repeater context', () => {
         expect(getActiveRepeaterContext().ownerRequest).not.toBe(originalOwner);
         expect(state.currentResponse).toBeNull();
         expect(mocks.elements.rawResponseDisplay.textContent).not.toContain('late');
+        expect(mocks.refreshActivePreview).not.toHaveBeenCalled();
     });
 });

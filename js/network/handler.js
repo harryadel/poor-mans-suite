@@ -11,7 +11,7 @@ import { highlightHTTP } from '../core/utils/network.js';
 import { getCapturedBody, toWireRequestText } from '../core/utils/request-body.js';
 import { generateHexView } from '../ui/hex-view.js'
 import { generateJsonView } from '../ui/json-view.js'
-import { saveEditorState } from '../ui/request-editor.js';
+import { saveEditorState, refreshActivePreview } from '../ui/request-editor.js';
 import { activateRepeaterContext, getActiveRepeaterContext } from '../features/repeater-context.js';
 
 function getResendLabel(rawContent, failed = false) {
@@ -121,6 +121,7 @@ export async function handleSendRequest() {
         elements.hexResponseDisplay.textContent = generateHexView(rawResponse);
         elements.jsonResponseDisplay.innerHTML = '';
         elements.jsonResponseDisplay.appendChild(generateJsonView(rawResponse));
+        refreshActivePreview();
 
     } catch (err) {
         console.error('Request Failed:', err);
@@ -129,6 +130,7 @@ export async function handleSendRequest() {
         const rawError = `Error: ${err.message}\n\nStack: ${err.stack}`;
         showError(rawError);
         saveResponseContext(ownerRequest, rawContent, rawError, true);
+        refreshActivePreview();
 
         // Check for missing permissions if it's a fetch error
         if (err.message === 'Failed to fetch' || err.message.includes('NetworkError')) {

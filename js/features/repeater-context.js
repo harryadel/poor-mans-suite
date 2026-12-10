@@ -29,7 +29,7 @@ function emitInvalidation(sourceId, ownerRequest) {
     }));
 }
 
-function deriveTargetUrl(requestText, useHttps) {
+export function deriveTargetUrl(requestText, useHttps) {
     const lines = requestText.split(/\r?\n/);
     const requestLineParts = (lines[0] || '').trim().split(/\s+/);
     const requestTarget = requestLineParts[1];

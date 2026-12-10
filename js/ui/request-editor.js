@@ -13,6 +13,7 @@ import { applyTransformToTextarea } from './selection-transforms.js';
 import { shortcuts, TRANSFORM_SHORTCUTS } from './keymap.js';
 import {
     activateRepeaterContext,
+    deriveTargetUrl,
     getActiveRepeaterContext,
     isRepeaterSourceValid
 } from '../features/repeater-context.js';
@@ -542,6 +543,48 @@ function extractBody(rawHttp) {
     return '';
 }
 
+// Anything that may precede a doctype without switching the document to quirks mode.
+const DOCTYPE_PREFIX = /^(?:\s|<!--[\s\S]*?-->|<\?[\s\S]*?>)*<!doctype[^>]*>/i;
+
+/**
+ * Makes a previewed page resolve its relative URLs against the site it came from.
+ * A srcdoc document otherwise inherits the panel's own URL as its base, so the
+ * page's images, stylesheets, fonts and links would point into the extension.
+ * @param {string} html - Response body to preview
+ * @param {string} documentUrl - URL the response was requested from
+ * @returns {string} The same markup with a leading <base> element
+ */
+export function addPreviewBase(html, documentUrl) {
+    let baseHref = documentUrl;
+
+    // Only the first <base href> in a document counts, and ours goes first, so a
+    // base the page declares itself has to be folded into the one we insert.
+    const ownBase = new DOMParser().parseFromString(html, 'text/html').querySelector('base[href]');
+    if (ownBase) {
+        try {
+            const resolved = new URL(ownBase.getAttribute('href'), documentUrl);
+            if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+                baseHref = resolved.href;
+            }
+        } catch {
+            // An unparseable base is ignored by browsers too; keep the document URL.
+        }
+    }
+
+    const baseTag = `<base href="${baseHref.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`;
+    const insertAt = html.match(DOCTYPE_PREFIX)?.[0].length ?? 0;
+    return html.slice(0, insertAt) + baseTag + html.slice(insertAt);
+}
+
+// The response on screen belongs to the request in the editor, so that request's
+// URL is the address the previewed page would have in a browser tab.
+function getPreviewDocumentUrl() {
+    const input = elements.rawRequestInput || document.getElementById('raw-request-input');
+    const useHttpsCheckbox = elements.useHttpsCheckbox || document.getElementById('use-https');
+    const requestText = input?.innerText ?? input?.textContent ?? '';
+    return deriveTargetUrl(requestText, Boolean(useHttpsCheckbox?.checked));
+}
+
 // Update preview iframe with response body
 export function updatePreview(rawResponse) {
     const iframe = elements.responsePreviewIframe || document.getElementById('response-preview-iframe');
@@ -581,7 +624,18 @@ export function updatePreview(rawResponse) {
     }
 
     // Set the HTML content using srcdoc
-    iframe.srcdoc = htmlBody;
+    const documentUrl = getPreviewDocumentUrl();
+    iframe.srcdoc = documentUrl ? addPreviewBase(htmlBody, documentUrl) : htmlBody;
+}
+
+/**
+ * Re-renders the Preview tab from the current response when that tab is showing.
+ */
+export function refreshActivePreview() {
+    const previewView = elements.resViewPreview || document.getElementById('res-view-preview');
+    if (previewView && previewView.style.display !== 'none' && previewView.classList.contains('active')) {
+        updatePreview(state.currentResponse || '');
+    }
 }
 
 // Setup checkbox listener for preview
