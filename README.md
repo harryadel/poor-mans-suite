@@ -133,6 +133,7 @@ Poor Man's Suite does not currently have a Chrome Web Store listing. Install it 
   - Automatic model detection for Anthropic, Gemini, OpenAI Codex, and OpenCode
   - Manual URL/model configuration for local models
   - Streaming support for all providers
+  - Switch the provider and model from the dropdowns at the top of the chat pane; only providers set up in Settings are selectable, and the change applies from the next message
 - **Use Cases**:
   - Security testing and penetration testing guidance
   - Request/response explanation and debugging

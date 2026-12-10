@@ -3,8 +3,11 @@ import {
     getAISettings, 
     saveAISettings, 
     fetchAnthropicModels,
-    fetchGeminiModels
+    fetchGeminiModels,
+    AI_SETTINGS_CHANGED_EVENT
 } from './core.js';
+import { setupChatModelPicker } from './model-picker.js';
+import { events } from '../../core/events.js';
 import { fetchOpenAIModels } from './openai.js';
 import {
     fetchOpenCodeModels,
@@ -35,6 +38,7 @@ export { handleAIExplanation } from './explain.js';
 export { handleAttackSurfaceAnalysis } from './suggestions.js';
 
 export function setupAIFeatures(elements, chatController) {
+    setupChatModelPicker();
     let openCodeConnectAttempt = 0;
     let openAIConnectAttempt = 0;
     const settingsBtn = document.getElementById('settings-btn');
@@ -447,6 +451,7 @@ export function setupAIFeatures(elements, chatController) {
 
             if (key && (!['local', 'opencode'].includes(provider) || model)) {
                 saveAISettings(provider, key, model, options);
+                events.emit(AI_SETTINGS_CHANGED_EVENT, { source: 'settings', provider, model });
                 alert('Settings saved!');
                 settingsModal.style.display = 'none';
             } else if (['local', 'opencode'].includes(provider) && !model) {

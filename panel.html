@@ -499,6 +499,22 @@
                             </button>
                         </div>
                     </div>
+                    <div id="llm-chat-model-bar" class="llm-chat-model-bar">
+                        <label class="llm-chat-model-field">
+                            <span>Provider</span>
+                            <select id="llm-chat-provider-select" class="llm-chat-model-select" aria-label="AI provider"></select>
+                        </label>
+                        <label class="llm-chat-model-field llm-chat-model-field-grow">
+                            <span>Model</span>
+                            <select id="llm-chat-model-select" class="llm-chat-model-select" aria-label="AI model"></select>
+                        </label>
+                        <button id="llm-chat-model-reload" type="button" class="icon-btn" title="Reload models" aria-label="Reload models">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                                <path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.74 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+                            </svg>
+                        </button>
+                        <span id="llm-chat-model-status" class="llm-chat-model-status" role="status"></span>
+                    </div>
                     <div class="pane-body llm-chat-body">
                         <div id="llm-chat-reference-container" class="llm-chat-reference-container" style="display: none;">
                             <div class="llm-chat-reference-header">

@@ -1190,6 +1190,7 @@ body.theme-transitioning img {
 }
 
 .llm-chat-pane > .pane-header,
+.llm-chat-model-bar,
 .llm-chat-reference-container,
 .llm-chat-input-container {
     flex: 0 0 auto;
@@ -5421,6 +5422,67 @@ pre {
     font-weight: 500;
     white-space: nowrap;
     opacity: 0.9;
+}
+
+/* LLM Chat provider and model picker */
+.llm-chat-model-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--sidebar-bg);
+    border-bottom: 1px solid var(--border-color);
+    font-size: 12px;
+}
+
+.llm-chat-model-field {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    min-width: 0;
+    color: var(--text-color);
+}
+
+.llm-chat-model-field > span {
+    font-size: 11px;
+    opacity: 0.75;
+    white-space: nowrap;
+}
+
+.llm-chat-model-field-grow {
+    flex: 1 1 160px;
+}
+
+.llm-chat-model-select {
+    min-width: 0;
+    max-width: 100%;
+    padding: 3px 6px;
+    background: var(--input-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    color: var(--text-color);
+    font-size: 12px;
+}
+
+.llm-chat-model-field-grow .llm-chat-model-select {
+    flex: 1 1 auto;
+    width: 100%;
+}
+
+.llm-chat-model-select:disabled {
+    opacity: 0.6;
+}
+
+.llm-chat-model-status {
+    flex-basis: 100%;
+    font-size: 11px;
+    opacity: 0.75;
+    color: var(--text-color);
+}
+
+.llm-chat-model-status:empty {
+    display: none;
 }
 
 /* LLM Chat Context Change Notification */
