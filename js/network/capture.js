@@ -201,6 +201,19 @@ export function parseRequest(rawContent, useHttps) {
         }
     }
 
+    // Multipart boundaries are only recognized when preceded by \r\n (RFC 2046
+    // §5.1.1), but the request editor is a contenteditable element whose text
+    // collapses \r\n to \n when read back. Restore \r\n throughout a multipart
+    // body before it is sent, or a strict parser finds no parts at all.
+    const contentTypeEntry = Object.entries(filteredHeaders).find(
+        ([key]) => key.toLowerCase() === 'content-type'
+    );
+    const isMultipart = Boolean(contentTypeEntry) && /^\s*multipart\/form-data/i.test(contentTypeEntry[1]);
+
+    if (isMultipart && bodyText) {
+        bodyText = bodyText.replace(/\r\n|\r|\n/g, '\r\n');
+    }
+
     // Add cache-busting headers to prevent 304 Not Modified responses
     // This ensures we always get fresh responses when replaying requests
     filteredHeaders['Cache-Control'] = 'no-cache, no-store, must-revalidate';

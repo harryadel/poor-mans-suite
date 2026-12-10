@@ -108,6 +108,75 @@ Host: shop.test
     expect(Object.keys(result.options.headers).map(name => name.toLowerCase())).not.toContain('origin');
   });
 
+  it('should restore CRLF line endings in a multipart body sent with bare newlines', () => {
+    // Simulates what the request editor's contenteditable element actually
+    // produces: every \r\n collapsed to \n, including inside the body.
+    const rawContent = [
+      'POST /my-account/avatar HTTP/1.1',
+      'Host: example.com',
+      'Content-Type: multipart/form-data; boundary=----X',
+      '',
+      '------X',
+      'Content-Disposition: form-data; name="user"',
+      '',
+      'wiener',
+      '------X',
+      'Content-Disposition: form-data; name="csrf"',
+      '',
+      'abc123',
+      '------X--'
+    ].join('\n');
+
+    const result = parseRequest(rawContent, false);
+
+    // A strict multipart parser only recognizes a part delimiter when it is
+    // preceded by \r\n, so every boundary and header/body separator must be
+    // restored before the request is sent.
+    expect(result.options.body).toBe([
+      '------X',
+      'Content-Disposition: form-data; name="user"',
+      '',
+      'wiener',
+      '------X',
+      'Content-Disposition: form-data; name="csrf"',
+      '',
+      'abc123',
+      '------X--'
+    ].join('\r\n'));
+  });
+
+  it('should normalize mixed line endings in a multipart body to CRLF', () => {
+    const rawContent = 'POST /upload HTTP/1.1\n' +
+      'Host: example.com\n' +
+      'Content-Type: multipart/form-data; boundary=X\n' +
+      '\n' +
+      '--X\r\n' +           // already CRLF
+      'Content-Disposition: form-data; name="a"\n' +  // bare LF
+      '\n' +
+      '1\r\n' +
+      '--X--';
+
+    const result = parseRequest(rawContent, false);
+
+    expect(result.options.body).toBe(
+      '--X\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n--X--'
+    );
+  });
+
+  it('should leave JSON and urlencoded body line endings untouched', () => {
+    const jsonRequest = parseRequest(
+      'POST /api HTTP/1.1\nHost: example.com\nContent-Type: application/json\n\n{"a":1}',
+      false
+    );
+    expect(jsonRequest.options.body).toBe('{"a":1}');
+
+    const formRequest = parseRequest(
+      'POST /api HTTP/1.1\nHost: example.com\nContent-Type: application/x-www-form-urlencoded\n\na=1&b=2',
+      false
+    );
+    expect(formRequest.options.body).toBe('a=1&b=2');
+  });
+
   it('should filter sec- and proxy- prefixed headers', () => {
     const rawContent = `GET /api/data HTTP/1.1
 Host: example.com
