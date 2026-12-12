@@ -6,7 +6,7 @@
 - `develop` is the active integration branch for ongoing Poor Man's Suite development.
 - `main` is the publication branch and must represent the latest released extension. Do not commit routine development directly to `main`.
 - `origin` points to `https://github.com/harryadel/poor-mans-suite` for maintained-project work.
-- Create maintained-project feature branches from `develop` and target `harryadel/poor-mans-suite:develop` with pull requests.
+- Create maintained-project feature branches from `develop`, then merge and push them directly onto `develop` once the work is done — do not open pull requests targeting `develop`.
 - `/home/harry/Projects/rep-chrome` hosts the frozen `local-live` branch and the shared Git metadata for existing upstream PR worktrees. Do not use `local-live` for new Poor Man's Suite development or remove that checkout while those worktrees remain.
 
 Keep the maintained checkout current with a fast-forward update:
