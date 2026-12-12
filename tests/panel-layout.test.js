@@ -244,6 +244,14 @@ describe('setupLayoutMode', () => {
         expect(body).not.toContain('visibility: hidden');
     });
 
+    it('keeps the request/response header actions on one line in every layout, not just compact', () => {
+        const css = readFileSync('css/panel.css', 'utf8');
+        const rule = css.slice(css.indexOf('.request-pane > .pane-header > .header-actions,'));
+        const body = rule.slice(0, rule.indexOf('}'));
+        expect(body).toContain('flex-wrap: nowrap');
+        expect(body).not.toContain('data-layout="compact"');
+    });
+
     it('switches tabs by click and keyboard and keeps hidden pane content', () => {
         start();
         resize({ width: 1400, height: 380 });
@@ -358,13 +366,30 @@ describe('setupLayoutMode', () => {
         expect(requestActions.querySelector('.header-overflow').hidden).toBe(true);
     });
 
-    it('restores every action when returning to the wide layout', () => {
-        fits = vi.fn(header => header.querySelector('.header-overflow-menu').children.length >= 3);
+    it('restores every action when the layout has room again, compact or wide', () => {
+        let squeezed = true;
+        fits = vi.fn(header => !squeezed || header.querySelector('.header-overflow-menu').children.length >= 3);
         start();
         resize({ width: 1400, height: 380 });
         expect(document.querySelector('.request-pane .header-overflow-menu').children.length).toBe(3);
+        squeezed = false;
         resize({ width: 1400, height: 800 });
         expect(document.querySelector('.request-pane .header-overflow-menu').children.length).toBe(0);
+    });
+
+    it('also collapses overflowing actions in the wide layout, not just compact', () => {
+        const movedBudget = 2;
+        fits = vi.fn(header => header.querySelector('.header-overflow-menu').children.length >= movedBudget);
+        start();
+        expect(container().dataset.layout).toBe('wide');
+        const requestActions = document.querySelector('.request-pane .header-actions');
+        const menu = requestActions.querySelector('.header-overflow-menu');
+        // A squeezed wide column collapses the same way a squeezed compact one does, so the
+        // control that would escape wide mode (the layout-mode button) is never stranded off-screen.
+        expect(Array.from(menu.children).map(el => el.id)).toEqual(['a2', 'a3']);
+        expect(requestActions.querySelector('.header-overflow').hidden).toBe(false);
+        expect(requestActions.contains(document.getElementById('send-btn'))).toBe(true);
+        expect(document.getElementById('send-btn').closest('.header-overflow-menu')).toBeNull();
     });
 });
 

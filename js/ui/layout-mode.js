@@ -396,7 +396,11 @@ export function setupLayoutMode({ observe = defaultObserve, storage, headerFits 
     function refreshOverflow() {
         for (const entry of headerStates) {
             restoreHeader(entry);
-            if (mode !== 'compact' || entry.name !== activeTab) continue;
+            // In compact mode only the active tab's header is on screen. In wide mode
+            // both the request and response headers are always visible, so both must
+            // be protected too, or an action (even the layout-mode button itself) can
+            // be squeezed off a narrow column with no way back to it.
+            if (mode === 'compact' && entry.name !== activeTab) continue;
             const candidates = entry.order.filter(item => !item.hasAttribute('data-no-overflow') && isVisible(item));
             let guard = candidates.length;
             while (guard-- > 0 && !headerFits(entry.header)) {

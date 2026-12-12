@@ -2060,6 +2060,21 @@ tr.selected {
     flex-wrap: wrap;
 }
 
+/* The request/response headers manage overflow themselves (see refreshOverflow in
+   layout-mode.js), moving actions into the "More actions" menu when they do not fit.
+   Letting this row wrap instead would push actions onto a second line that a short
+   panel can clip, with no way back to the control that escapes it. */
+.request-pane > .pane-header > .header-actions,
+.response-pane > .pane-header > .header-actions {
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.request-pane > .pane-header > .header-actions > *,
+.response-pane > .pane-header > .header-actions > * {
+    flex-shrink: 0;
+}
+
 .history-nav {
     display: flex;
     gap: 2px;
@@ -6309,9 +6324,7 @@ pre {
 }
 
 .container[data-layout="compact"] .pane-header .header-actions {
-    flex-wrap: nowrap;
     gap: 6px;
-    flex-shrink: 0;
 }
 
 /* Actions keep their size so the header overflows measurably instead of squashing. */
