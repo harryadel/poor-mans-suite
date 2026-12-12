@@ -84,8 +84,9 @@ function getDisplayBody(capturedBody) {
 }
 
 // Splits raw request text where the request parsers do: at the first blank line
-// after the request line.
-function splitRequestText(text) {
+// after the request line. Exported for reuse by multipart-body.js, which needs
+// the same split to compare and substitute a multipart body.
+export function splitRequestText(text) {
     let lineStart = text.indexOf('\n') + 1;
     if (lineStart === 0) return null;
 

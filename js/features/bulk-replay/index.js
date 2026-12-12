@@ -6,6 +6,7 @@ import { calculateAttackRequestCount, generateAttackRequests } from './engine.js
 import { formatBytes } from '../../core/utils/format.js';
 import { highlightHTTP } from '../../core/utils/network.js';
 import { getCapturedBody, toWireRequestText } from '../../core/utils/request-body.js';
+import { getCapturedMultipartBody, toWireMultipartBody } from '../../core/utils/multipart-body.js';
 import { renderDiff } from '../../core/utils/misc.js';
 import { escapeHtml } from '../../core/utils/dom.js';
 import { requestReplayPermission } from '../../network/permissions.js';
@@ -55,6 +56,19 @@ function deepFreezeConfiguration(value) {
     return Object.freeze(value);
 }
 
+// Roughly one result row: scrolling back to within a row of the end resumes following.
+const SCROLL_END_THRESHOLD_PX = 40;
+
+function isScrolledToEnd(scroller) {
+    if (!scroller) return true;
+    return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= SCROLL_END_THRESHOLD_PX;
+}
+
+function scrollToEnd(scroller) {
+    if (!scroller) return;
+    scroller.scrollTop = scroller.scrollHeight;
+}
+
 export function setupBulkReplay() {
     const bulkReplayBtn = document.getElementById('bulk-replay-btn');
     const bulkConfigModal = document.getElementById('bulk-config-modal');
@@ -63,6 +77,7 @@ export function setupBulkReplay() {
     const bulkReplayPane = document.getElementById('bulk-replay-pane');
     const bulkResultsTableElement = document.getElementById('bulk-results-table');
     const bulkResultsTable = bulkResultsTableElement.querySelector('tbody');
+    const resultsScroller = bulkResultsTableElement.closest('.table-container');
     const bulkSortHeaders = Array.from(bulkResultsTableElement.querySelectorAll('thead th[data-sort-key]'));
     const bulkProgressBar = document.getElementById('bulk-progress-bar');
     const bulkProgressText = document.getElementById('bulk-progress-text');
@@ -1472,9 +1487,13 @@ export function setupBulkReplay() {
                 <td class="time-cell">-</td>
                 <td class="matches-cell empty">—</td>
             `;
+            // Follow new results only while the user is already at the end of the list.
+            // A smooth scrollIntoView per row restarted the animation on every result, which
+            // kept the list pinned at the top during fast runs and swallowed wheel input.
+            const followResults = isScrolledToEnd(resultsScroller);
             bulkResultsTable.appendChild(row);
             applyBulkResultsSort();
-            row.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            if (followResults) scrollToEnd(resultsScroller);
 
             row.addEventListener('click', () => {
                 bulkResultsTable.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
@@ -1559,7 +1578,11 @@ export function setupBulkReplay() {
                 // Let's just use fetch directly as in original code for now to minimize risk.
 
                 // An unedited JSON body goes out as captured, not as the editor indents it.
-                const lines = toWireRequestText(requestContent, getCapturedBody(runOwner)).split('\n');
+                let wireRequestContent = toWireRequestText(requestContent, getCapturedBody(runOwner));
+                // An unedited multipart body's file content, missing from the HAR-based
+                // capture, is recovered from the webRequest-based raw capture.
+                wireRequestContent = toWireMultipartBody(wireRequestContent, getCapturedMultipartBody(runOwner));
+                const lines = wireRequestContent.split('\n');
                 if (lines.length === 0) throw new Error('No content');
 
                 const requestLine = lines[0].trim();

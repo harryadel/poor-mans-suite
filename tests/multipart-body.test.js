@@ -1,0 +1,165 @@
+// Tests for multipart body fidelity: recovering a file upload's true
+// captured bytes when chrome.devtools.network's HAR capture dropped them.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  isMultipartContentType,
+  getCapturedMultipartBody,
+  toWireMultipartBody,
+  hasEmptyFilePart
+} from '../js/core/utils/multipart-body.js';
+import { recordRawCapture, clearRawCaptureCache } from '../js/network/raw-body-cache.js';
+
+const CAPTURED_BODY =
+  '------BOUNDARY\r\n' +
+  'Content-Disposition: form-data; name="avatar"; filename="shell.php"\r\n' +
+  'Content-Type: application/octet-stream\r\n\r\n' +
+  '\xff\xd8\xff\xe0PHPBYTES\r\n' + // stand-in binary-safe (latin1) "file content"
+  '------BOUNDARY\r\n' +
+  'Content-Disposition: form-data; name="csrf"\r\n\r\n' +
+  'abc123\r\n' +
+  '------BOUNDARY--';
+
+function makeRequest({ method = 'POST', url = 'https://example.com/my-account/avatar', capturedAt = Date.now() } = {}) {
+  return {
+    capturedAt,
+    request: {
+      method,
+      url,
+      headers: [{ name: 'Content-Type', value: 'multipart/form-data; boundary=----BOUNDARY' }]
+    }
+  };
+}
+
+describe('isMultipartContentType', () => {
+  it('recognizes multipart/form-data with parameters', () => {
+    expect(isMultipartContentType('multipart/form-data; boundary=----X')).toBe(true);
+    expect(isMultipartContentType('Multipart/Form-Data;boundary=X')).toBe(true);
+  });
+
+  it('rejects other content types and non-strings', () => {
+    expect(isMultipartContentType('application/json')).toBe(false);
+    expect(isMultipartContentType(null)).toBe(false);
+    expect(isMultipartContentType(undefined)).toBe(false);
+  });
+});
+
+describe('getCapturedMultipartBody', () => {
+  const inspectedTabId = 99;
+
+  beforeEach(() => {
+    clearRawCaptureCache();
+    global.chrome = { devtools: { inspectedWindow: { tabId: inspectedTabId } } };
+  });
+
+  afterEach(() => {
+    delete global.chrome;
+  });
+
+  it('returns the cached raw body for a matching multipart request', () => {
+    const request = makeRequest();
+    recordRawCapture({
+      method: request.request.method,
+      url: request.request.url,
+      tabId: inspectedTabId,
+      timeStamp: request.capturedAt,
+      requestBody: CAPTURED_BODY
+    });
+
+    expect(getCapturedMultipartBody(request)).toBe(CAPTURED_BODY);
+  });
+
+  it('returns null when the request is not multipart', () => {
+    const request = makeRequest();
+    request.request.headers = [{ name: 'Content-Type', value: 'application/json' }];
+    recordRawCapture({
+      method: request.request.method, url: request.request.url, tabId: inspectedTabId,
+      timeStamp: request.capturedAt, requestBody: CAPTURED_BODY
+    });
+
+    expect(getCapturedMultipartBody(request)).toBeNull();
+  });
+
+  it('returns null when no raw capture matches', () => {
+    expect(getCapturedMultipartBody(makeRequest())).toBeNull();
+  });
+
+  it('returns null for a request with no headers at all', () => {
+    expect(getCapturedMultipartBody({ capturedAt: Date.now(), request: { method: 'POST', url: 'https://x/', headers: [] } })).toBeNull();
+  });
+});
+
+describe('toWireMultipartBody', () => {
+  it('substitutes the pristine captured body when the editor body matches modulo line endings', () => {
+    const editorText =
+      'POST /my-account/avatar HTTP/1.1\nHost: example.com\nContent-Type: multipart/form-data; boundary=----BOUNDARY\n\n' +
+      CAPTURED_BODY.replace(/\r\n/g, '\n'); // simulates the contenteditable editor's innerText collapse
+
+    const result = toWireMultipartBody(editorText, CAPTURED_BODY);
+
+    expect(result.endsWith(CAPTURED_BODY)).toBe(true);
+    expect(result).toContain('\r\n'); // real CRLF restored, not just the collapsed \n
+  });
+
+  it('returns the editor text unchanged when the body was edited', () => {
+    const editorText =
+      'POST /my-account/avatar HTTP/1.1\nHost: example.com\n\n' +
+      CAPTURED_BODY.replace(/\r\n/g, '\n').replace('abc123', 'edited-value');
+
+    expect(toWireMultipartBody(editorText, CAPTURED_BODY)).toBe(editorText);
+  });
+
+  it('returns the request text unchanged when there is no captured body', () => {
+    const editorText = 'POST / HTTP/1.1\nHost: example.com\n\nsomebody';
+    expect(toWireMultipartBody(editorText, null)).toBe(editorText);
+    expect(toWireMultipartBody(editorText, '')).toBe(editorText);
+  });
+
+  it('returns non-string request text unchanged', () => {
+    expect(toWireMultipartBody(undefined, CAPTURED_BODY)).toBeUndefined();
+  });
+
+  it('returns the request text unchanged when there is no body separator', () => {
+    const headersOnly = 'GET / HTTP/1.1\nHost: example.com';
+    expect(toWireMultipartBody(headersOnly, CAPTURED_BODY)).toBe(headersOnly);
+  });
+});
+
+describe('hasEmptyFilePart', () => {
+  const CONTENT_TYPE = 'multipart/form-data; boundary=----BOUNDARY';
+
+  it('detects a file part with no content', () => {
+    const body =
+      '------BOUNDARY\r\n' +
+      'Content-Disposition: form-data; name="avatar"; filename="shell.php"\r\n' +
+      'Content-Type: application/octet-stream\r\n\r\n\r\n' +
+      '------BOUNDARY--';
+
+    expect(hasEmptyFilePart(body, CONTENT_TYPE)).toBe(true);
+  });
+
+  it('does not flag a file part that has content', () => {
+    expect(hasEmptyFilePart(CAPTURED_BODY, CONTENT_TYPE)).toBe(false);
+  });
+
+  it('does not flag a text field with no content (no filename=)', () => {
+    const body =
+      '------BOUNDARY\r\n' +
+      'Content-Disposition: form-data; name="comment"\r\n\r\n\r\n' +
+      '------BOUNDARY--';
+
+    expect(hasEmptyFilePart(body, CONTENT_TYPE)).toBe(false);
+  });
+
+  it('returns false for a non-multipart content type', () => {
+    expect(hasEmptyFilePart(CAPTURED_BODY, 'application/json')).toBe(false);
+  });
+
+  it('returns false when the content type has no boundary', () => {
+    expect(hasEmptyFilePart(CAPTURED_BODY, 'multipart/form-data')).toBe(false);
+  });
+
+  it('returns false for non-string body text', () => {
+    expect(hasEmptyFilePart(undefined, CONTENT_TYPE)).toBe(false);
+    expect(hasEmptyFilePart(null, CONTENT_TYPE)).toBe(false);
+  });
+});

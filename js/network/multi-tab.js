@@ -1,6 +1,7 @@
 // Multi-tab Capture Module
 import { actions } from '../core/state.js';
 import { events, EVENT_NAMES } from '../core/events.js';
+import { recordRawCapture } from './raw-body-cache.js';
 
 export function initMultiTabCapture() {
     const multiTabBtn = document.getElementById('multi-tab-btn');
@@ -32,6 +33,18 @@ export function initMultiTabCapture() {
             backgroundPort.onMessage.addListener((msg) => {
                 if (msg.type === 'captured_request') {
                     const req = msg.data;
+
+                    // Record every tab's webRequest-captured body, including the
+                    // inspected tab's, so Send/Bulk Replay can later recover a
+                    // multipart file upload's true bytes that
+                    // chrome.devtools.network's HAR capture cannot deliver.
+                    recordRawCapture({
+                        method: req.method,
+                        url: req.url,
+                        tabId: req.tabId,
+                        timeStamp: req.timeStamp,
+                        requestBody: req.requestBody
+                    });
 
                     // Skip requests from the current inspected tab (handled by setupNetworkListener)
                     if (chrome.devtools && chrome.devtools.inspectedWindow && req.tabId === chrome.devtools.inspectedWindow.tabId) return;

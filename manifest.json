@@ -23,7 +23,8 @@
     },
     "devtools_page": "devtools.html",
     "background": {
-        "service_worker": "background.js"
+        "service_worker": "background.js",
+        "type": "module"
     },
     "web_accessible_resources": [
         {
