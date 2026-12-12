@@ -1,4 +1,6 @@
 // Background service worker
+import { buildCapturedRequestRecord } from './js/network/background-capture.js';
+
 const ports = new Set();
 const requestMap = new Map();
 const opencodeRequestsByPort = new WeakMap();
@@ -572,52 +574,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
 });
 
-// Helper to process request body
-function parseRequestBody(requestBody) {
-    if (!requestBody) return null;
-
-    if (requestBody.raw && requestBody.raw.length > 0) {
-        try {
-            const decoder = new TextDecoder('utf-8');
-            return requestBody.raw.map(bytes => {
-                if (bytes.bytes) {
-                    return decoder.decode(bytes.bytes);
-                }
-                return '';
-            }).join('');
-        } catch (e) {
-            console.error('Error decoding request body:', e);
-            return null;
-        }
-    }
-
-    if (requestBody.formData) {
-        // Convert formData object to URL encoded string
-        const params = new URLSearchParams();
-        for (const [key, values] of Object.entries(requestBody.formData)) {
-            values.forEach(value => params.append(key, value));
-        }
-        return params.toString();
-    }
-
-    return null;
-}
-
 // Listener functions
 function handleBeforeRequest(details) {
     if (ports.size === 0) return;
     if (details.url.startsWith('chrome-extension://')) return;
 
-    requestMap.set(details.requestId, {
-        requestId: details.requestId,
-        url: details.url,
-        method: details.method,
-        type: details.type,
-        timeStamp: Date.now(),
-        requestBody: parseRequestBody(details.requestBody),
-        tabId: details.tabId,
-        initiator: details.initiator
-    });
+    requestMap.set(details.requestId, buildCapturedRequestRecord(details));
 }
 
 function handleBeforeSendHeaders(details) {

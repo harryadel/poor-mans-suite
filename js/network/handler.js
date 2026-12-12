@@ -9,6 +9,7 @@ import { formatBytes } from '../core/utils/format.js';
 import { renderDiff } from '../core/utils/misc.js';
 import { highlightHTTP } from '../core/utils/network.js';
 import { getCapturedBody, toWireRequestText } from '../core/utils/request-body.js';
+import { getCapturedMultipartBody, toWireMultipartBody, hasEmptyFilePart } from '../core/utils/multipart-body.js';
 import { generateHexView } from '../ui/hex-view.js'
 import { generateJsonView } from '../ui/json-view.js'
 import { saveEditorState, refreshActivePreview } from '../ui/request-editor.js';
@@ -70,7 +71,11 @@ export async function handleSendRequest() {
 
     try {
         // The editor shows a JSON body indented; an unedited one goes out as captured.
-        const wireContent = toWireRequestText(rawContent, getCapturedBody(ownerRequest));
+        let wireContent = toWireRequestText(rawContent, getCapturedBody(ownerRequest));
+        // A multipart body's file content may be missing from the HAR-based
+        // capture; an unedited one is recovered from the webRequest-based
+        // raw capture, when one was recorded for this request.
+        wireContent = toWireMultipartBody(wireContent, getCapturedMultipartBody(ownerRequest));
         const { url, options, method, filteredHeaders, bodyText } = parseRequest(wireContent, useHttps);
 
         elements.resStatus.textContent = 'Sending...';
@@ -111,6 +116,19 @@ export async function handleSendRequest() {
         // If diff not enabled or first response
         if (!elements.showDiffCheckbox || !elements.showDiffCheckbox.checked || !state.regularRequestBaseline || state.regularRequestBaseline === rawResponse) {
             elements.rawResponseDisplay.innerHTML = highlightHTTP(rawResponse);
+        }
+
+        // A multipart body whose file part is still empty after the fidelity
+        // substitution above means no raw capture was available to recover it:
+        // the request was just sent with an empty file, not the one the user
+        // thinks they are replaying. Warn rather than leave that silent.
+        const sentContentType = Object.entries(filteredHeaders)
+            .find(([name]) => name.toLowerCase() === 'content-type')?.[1];
+        if (hasEmptyFilePart(bodyText, sentContentType)) {
+            elements.rawResponseDisplay.innerHTML =
+                '<div style="padding: 10px; margin-bottom: 10px; border: 1px solid var(--error-color); border-radius: 4px; color: var(--error-color);">' +
+                '⚠️ This request\'s file upload has no content. Chrome DevTools could not capture it, and no other capture of it was available, so the file was sent empty.' +
+                '</div>' + elements.rawResponseDisplay.innerHTML;
         }
 
         elements.rawResponseDisplay.style.display = 'block';
