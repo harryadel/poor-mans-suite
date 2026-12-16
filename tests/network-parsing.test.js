@@ -163,6 +163,27 @@ Host: shop.test
     );
   });
 
+  it('should send a raw-captured multipart body as literal bytes, without restoring CRLF over it', () => {
+    // A lone 0x0A inside the "file content" that is not a line ending at all -
+    // the CRLF-restore regex must not touch it, and it must survive as 0x0A,
+    // not be re-encoded as UTF-8 (which would turn 0x80+ bytes into multiple bytes).
+    const fileBytes = '\xff\xd8\x0a\x80PHPBYTES';
+    const body = '------X\r\n' +
+      'Content-Disposition: form-data; name="avatar"; filename="shell.php"\r\n' +
+      'Content-Type: application/octet-stream\r\n\r\n' +
+      fileBytes + '\r\n' +
+      '------X--';
+    const rawContent =
+      'POST /upload HTTP/1.1\nHost: example.com\nContent-Type: multipart/form-data; boundary=----X\n\n' +
+      body;
+
+    const result = parseRequest(rawContent, false, { rawMultipartBody: true });
+
+    expect(result.options.body).toBeInstanceOf(Uint8Array);
+    const decoded = Array.from(result.options.body).map(byte => String.fromCharCode(byte)).join('');
+    expect(decoded).toBe(body); // unchanged - no CRLF restore applied, no byte re-encoded
+  });
+
   it('should leave JSON and urlencoded body line endings untouched', () => {
     const jsonRequest = parseRequest(
       'POST /api HTTP/1.1\nHost: example.com\nContent-Type: application/json\n\n{"a":1}',

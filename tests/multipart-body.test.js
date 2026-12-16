@@ -89,38 +89,39 @@ describe('getCapturedMultipartBody', () => {
 });
 
 describe('toWireMultipartBody', () => {
-  it('substitutes the pristine captured body when the editor body matches modulo line endings', () => {
+  it('substitutes the pristine captured body when the editor body matches modulo line endings, and flags it raw', () => {
     const editorText =
       'POST /my-account/avatar HTTP/1.1\nHost: example.com\nContent-Type: multipart/form-data; boundary=----BOUNDARY\n\n' +
       CAPTURED_BODY.replace(/\r\n/g, '\n'); // simulates the contenteditable editor's innerText collapse
 
     const result = toWireMultipartBody(editorText, CAPTURED_BODY);
 
-    expect(result.endsWith(CAPTURED_BODY)).toBe(true);
-    expect(result).toContain('\r\n'); // real CRLF restored, not just the collapsed \n
+    expect(result.text.endsWith(CAPTURED_BODY)).toBe(true);
+    expect(result.text).toContain('\r\n'); // real CRLF restored, not just the collapsed \n
+    expect(result.raw).toBe(true);
   });
 
-  it('returns the editor text unchanged when the body was edited', () => {
+  it('returns the editor text unchanged, not raw, when the body was edited', () => {
     const editorText =
       'POST /my-account/avatar HTTP/1.1\nHost: example.com\n\n' +
       CAPTURED_BODY.replace(/\r\n/g, '\n').replace('abc123', 'edited-value');
 
-    expect(toWireMultipartBody(editorText, CAPTURED_BODY)).toBe(editorText);
+    expect(toWireMultipartBody(editorText, CAPTURED_BODY)).toEqual({ text: editorText, raw: false });
   });
 
-  it('returns the request text unchanged when there is no captured body', () => {
+  it('returns the request text unchanged, not raw, when there is no captured body', () => {
     const editorText = 'POST / HTTP/1.1\nHost: example.com\n\nsomebody';
-    expect(toWireMultipartBody(editorText, null)).toBe(editorText);
-    expect(toWireMultipartBody(editorText, '')).toBe(editorText);
+    expect(toWireMultipartBody(editorText, null)).toEqual({ text: editorText, raw: false });
+    expect(toWireMultipartBody(editorText, '')).toEqual({ text: editorText, raw: false });
   });
 
-  it('returns non-string request text unchanged', () => {
-    expect(toWireMultipartBody(undefined, CAPTURED_BODY)).toBeUndefined();
+  it('returns non-string request text unchanged, not raw', () => {
+    expect(toWireMultipartBody(undefined, CAPTURED_BODY)).toEqual({ text: undefined, raw: false });
   });
 
-  it('returns the request text unchanged when there is no body separator', () => {
+  it('returns the request text unchanged, not raw, when there is no body separator', () => {
     const headersOnly = 'GET / HTTP/1.1\nHost: example.com';
-    expect(toWireMultipartBody(headersOnly, CAPTURED_BODY)).toBe(headersOnly);
+    expect(toWireMultipartBody(headersOnly, CAPTURED_BODY)).toEqual({ text: headersOnly, raw: false });
   });
 });
 

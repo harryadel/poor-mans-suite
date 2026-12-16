@@ -1,4 +1,5 @@
 // Network Operations
+import { byteStringToBytes } from '../core/utils/byte-string.js';
 
 export function setupNetworkListener(onRequestCaptured) {
     // Get the current page URL once at setup
@@ -113,7 +114,7 @@ export function setupNetworkListener(onRequestCaptured) {
     });
 }
 
-export function parseRequest(rawContent, useHttps) {
+export function parseRequest(rawContent, useHttps, { rawMultipartBody = false } = {}) {
     const lines = rawContent.split('\n');
     if (lines.length === 0) {
         throw new Error('No content to send');
@@ -205,12 +206,16 @@ export function parseRequest(rawContent, useHttps) {
     // §5.1.1), but the request editor is a contenteditable element whose text
     // collapses \r\n to \n when read back. Restore \r\n throughout a multipart
     // body before it is sent, or a strict parser finds no parts at all.
+    // A body substituted from the raw webRequest capture (rawMultipartBody)
+    // already has real \r\n on the wire, and may contain file bytes that
+    // happen to equal 0x0A or 0x0D without being line endings at all - running
+    // this replace over it would corrupt the file, so it is skipped.
     const contentTypeEntry = Object.entries(filteredHeaders).find(
         ([key]) => key.toLowerCase() === 'content-type'
     );
     const isMultipart = Boolean(contentTypeEntry) && /^\s*multipart\/form-data/i.test(contentTypeEntry[1]);
 
-    if (isMultipart && bodyText) {
+    if (isMultipart && bodyText && !rawMultipartBody) {
         bodyText = bodyText.replace(/\r\n|\r|\n/g, '\r\n');
     }
 
@@ -233,7 +238,9 @@ export function parseRequest(rawContent, useHttps) {
     };
 
     if (['POST', 'PUT', 'PATCH'].includes(method.toUpperCase()) && bodyText) {
-        options.body = bodyText;
+        // fetch sends a string body as UTF-8, which would re-encode (and corrupt)
+        // a raw captured body's literal bytes. Send those as a byte array instead.
+        options.body = rawMultipartBody ? byteStringToBytes(bodyText) : bodyText;
     }
 
     return { url, options, method, filteredHeaders, bodyText };
