@@ -96,19 +96,26 @@ export function hasEmptyFilePart(bodyText, contentType) {
  * to introduce - the captured body is substituted exactly as captured,
  * recovering bytes (file content, real \r\n) the editor's text cannot carry.
  * An edited body, and everything outside the body, is returned as written.
+ *
+ * The captured body is a byte-per-character (latin1) string, not text: a
+ * substituted body must reach the wire as the literal bytes it represents,
+ * not be treated as further editable or UTF-8-encodable text. `raw` tells the
+ * caller a substitution happened, so it can skip any text-oriented line-ending
+ * normalization and send the body as literal bytes instead of a UTF-8 string.
  * @param {string} requestText - Raw request text from the editor
  * @param {string|null} capturedBody - Raw-captured body for this request, or null
- * @returns {string} Raw request text with the body to send
+ * @returns {{ text: string, raw: boolean }} The request text with the body to
+ *   send, and whether that body is the substituted raw captured bytes
  */
 export function toWireMultipartBody(requestText, capturedBody) {
-    if (typeof requestText !== 'string' || !capturedBody) return requestText;
+    if (typeof requestText !== 'string' || !capturedBody) return { text: requestText, raw: false };
 
     const parts = splitRequestText(requestText);
-    if (!parts) return requestText;
+    if (!parts) return { text: requestText, raw: false };
 
     if (normalizeLineEndings(parts.body) !== normalizeLineEndings(capturedBody)) {
-        return requestText;
+        return { text: requestText, raw: false };
     }
 
-    return parts.head + capturedBody;
+    return { text: parts.head + capturedBody, raw: true };
 }

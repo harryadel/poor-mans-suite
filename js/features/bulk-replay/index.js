@@ -7,6 +7,7 @@ import { formatBytes } from '../../core/utils/format.js';
 import { highlightHTTP } from '../../core/utils/network.js';
 import { getCapturedBody, toWireRequestText } from '../../core/utils/request-body.js';
 import { getCapturedMultipartBody, toWireMultipartBody } from '../../core/utils/multipart-body.js';
+import { byteStringToBytes } from '../../core/utils/byte-string.js';
 import { renderDiff } from '../../core/utils/misc.js';
 import { escapeHtml } from '../../core/utils/dom.js';
 import { requestReplayPermission } from '../../network/permissions.js';
@@ -1581,7 +1582,8 @@ export function setupBulkReplay() {
                 let wireRequestContent = toWireRequestText(requestContent, getCapturedBody(runOwner));
                 // An unedited multipart body's file content, missing from the HAR-based
                 // capture, is recovered from the webRequest-based raw capture.
-                wireRequestContent = toWireMultipartBody(wireRequestContent, getCapturedMultipartBody(runOwner));
+                const multipartWire = toWireMultipartBody(wireRequestContent, getCapturedMultipartBody(runOwner));
+                wireRequestContent = multipartWire.text;
                 const lines = wireRequestContent.split('\n');
                 if (lines.length === 0) throw new Error('No content');
 
@@ -1636,7 +1638,10 @@ export function setupBulkReplay() {
                 };
 
                 if (method !== 'GET' && method !== 'HEAD') {
-                    options.body = body;
+                    // fetch sends a string body as UTF-8, which would re-encode (and
+                    // corrupt) a raw captured body's literal bytes, so send those as
+                    // a byte array instead.
+                    options.body = multipartWire.raw ? byteStringToBytes(body) : body;
                 }
 
                 const response = await fetch(url, options);

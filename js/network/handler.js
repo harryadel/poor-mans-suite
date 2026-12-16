@@ -75,8 +75,11 @@ export async function handleSendRequest() {
         // A multipart body's file content may be missing from the HAR-based
         // capture; an unedited one is recovered from the webRequest-based
         // raw capture, when one was recorded for this request.
-        wireContent = toWireMultipartBody(wireContent, getCapturedMultipartBody(ownerRequest));
-        const { url, options, method, filteredHeaders, bodyText } = parseRequest(wireContent, useHttps);
+        const multipartWire = toWireMultipartBody(wireContent, getCapturedMultipartBody(ownerRequest));
+        wireContent = multipartWire.text;
+        const { url, options, method, filteredHeaders, bodyText } = parseRequest(wireContent, useHttps, {
+            rawMultipartBody: multipartWire.raw
+        });
 
         elements.resStatus.textContent = 'Sending...';
         elements.resStatus.className = 'status-badge';
