@@ -9,9 +9,12 @@ import { formatBytes } from '../core/utils/format.js';
 import { renderDiff } from '../core/utils/misc.js';
 import { highlightHTTP } from '../core/utils/network.js';
 import { getCapturedBody, toWireRequestText } from '../core/utils/request-body.js';
-import { getCapturedMultipartBody, toWireMultipartBody, listEmptyFileParts } from '../core/utils/multipart-body.js';
-import { getMultipartFileAttachments } from './multipart-attachments.js';
+import { getCapturedMultipartBody, toWireMultipartBody, listEmptyFileParts, getMultipartRequestParts } from '../core/utils/multipart-body.js';
+import { getMultipartFileAttachments, getMultipartFileAttachmentForPart, getMultipartAttachmentOwner } from './multipart-attachments.js';
+import { attachCapturedUploadToRequest } from './upload-captures.js';
+import { activateUploadCapture } from './upload-capture-registration.js';
 import { prependMissingFilePartsWarning } from '../ui/multipart-file-warning.js';
+import { refreshMultipartAttachmentsBar } from '../ui/multipart-attachments-bar.js';
 import { generateHexView } from '../ui/hex-view.js'
 import { generateJsonView } from '../ui/json-view.js'
 import { saveEditorState, refreshActivePreview } from '../ui/request-editor.js';
@@ -52,11 +55,13 @@ function isSendContextStillVisible(ownerRequest, sourceId, rawContent, useHttps)
         (typeof currentUseHttps !== 'boolean' || currentUseHttps === useHttps);
 }
 
-export async function handleSendRequest() {
+export async function handleSendRequest(options = {}) {
+    const allowMissingFiles = Boolean(options && typeof options === 'object' && options.allowMissingFiles === true);
     const rawContent = elements.rawRequestInput.innerText;
     const useHttps = elements.useHttpsCheckbox.checked;
     const startingContext = getActiveRepeaterContext();
     const ownerRequest = startingContext?.ownerRequest || state.selectedRequest;
+    const attachmentOwner = getMultipartAttachmentOwner(ownerRequest);
     const sourceId = startingContext?.sourceId || null;
 
     // Save editor state before sending (preserve modifications)
@@ -67,22 +72,58 @@ export async function handleSendRequest() {
         }
     }
 
-    // Add to history
-    addToHistory(rawContent, useHttps);
-    events.emit(EVENT_NAMES.UI_UPDATE_HISTORY_BUTTONS);
-
     try {
         // The editor shows a JSON body indented; an unedited one goes out as captured.
         let wireContent = toWireRequestText(rawContent, getCapturedBody(ownerRequest));
+        if (ownerRequest) {
+            attachCapturedUploadToRequest(ownerRequest);
+        }
         // A multipart body's file content may be missing from the HAR-based
         // capture; an unedited one is recovered from the webRequest-based
-        // raw capture, when one was recorded for this request.
+        // raw capture, when one was recorded for this request. Automatically
+        // captured or user-attached file bytes are injected too.
         const multipartWire = toWireMultipartBody(
             wireContent,
             getCapturedMultipartBody(ownerRequest),
-            getMultipartFileAttachments(ownerRequest)
+            getMultipartFileAttachments(attachmentOwner)
         );
         wireContent = multipartWire.text;
+
+        const editorParts = getMultipartRequestParts(rawContent);
+        const wireParts = getMultipartRequestParts(wireContent);
+        // A matching zero-byte attachment is still an explicit file choice,
+        // even though the resulting part body is indistinguishable from empty.
+        const missingFileParts = wireParts.emptyFileParts.filter(
+            part => !getMultipartFileAttachmentForPart(attachmentOwner, part)
+        );
+        if (missingFileParts.length > 0 && !allowMissingFiles) {
+            // Chrome's capture APIs never expose uploaded file contents; don't
+            // send a silently empty upload when the inline bar can ask for the
+            // file first. The user may still explicitly send without files.
+            refreshMultipartAttachmentsBar({
+                container: elements.multipartAttachmentsBar,
+                requestText: rawContent,
+                ownerRequest,
+                highlightMissing: true,
+                focusMissing: true
+            });
+            elements.resStatus.textContent = 'Files required';
+            elements.resStatus.className = 'status-badge status-4xx';
+            if (elements.resTime) elements.resTime.textContent = '';
+            return;
+        }
+        if (editorParts.fileParts.length > 0 || wireParts.fileParts.length > 0) {
+            refreshMultipartAttachmentsBar({
+                container: elements.multipartAttachmentsBar,
+                requestText: rawContent,
+                ownerRequest
+            });
+        }
+
+        // Add to history only once the request is actually going out.
+        addToHistory(rawContent, useHttps);
+        events.emit(EVENT_NAMES.UI_UPDATE_HISTORY_BUTTONS);
+
         const { url, options, method, filteredHeaders, bodyText } = parseRequest(wireContent, useHttps, {
             rawMultipartBody: multipartWire.raw
         });
@@ -135,7 +176,7 @@ export async function handleSendRequest() {
             .find(([name]) => name.toLowerCase() === 'content-type')?.[1];
         prependMissingFilePartsWarning(
             elements.rawResponseDisplay,
-            ownerRequest,
+            attachmentOwner,
             listEmptyFileParts(bodyText, sentContentType)
         );
 
@@ -187,6 +228,7 @@ export async function handleSendRequest() {
                             origins: ['<all_urls>']
                         }, (granted) => {
                             if (granted) {
+                                activateUploadCapture().catch(() => {});
                                 handleSendRequest();
                             } else {
                                 elements.rawResponseDisplay.innerHTML += '<p style="color: var(--error-color); margin-top: 10px;">Permission denied.</p>';

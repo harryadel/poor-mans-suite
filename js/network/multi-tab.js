@@ -2,6 +2,7 @@
 import { actions } from '../core/state.js';
 import { events, EVENT_NAMES } from '../core/events.js';
 import { recordRawCapture } from './raw-body-cache.js';
+import { activateUploadCapture } from './upload-capture-registration.js';
 
 export function initMultiTabCapture() {
     const multiTabBtn = document.getElementById('multi-tab-btn');
@@ -89,6 +90,7 @@ export function initMultiTabCapture() {
                             }
                         },
                         capturedAt: req.timeStamp,
+                        tabId: req.tabId,
                         fromOtherTab: true, // Flag to indicate source
                         pageUrl: req.initiator || req.url // Use initiator as pageUrl for grouping
                     };
@@ -184,6 +186,7 @@ export function initMultiTabCapture() {
                         if (granted) {
                             updateMultiTabIcon(true);
                             connectToBackground();
+                            activateUploadCapture().catch(() => {});
                         }
                     });
                 }

@@ -22,3 +22,11 @@ export function bytesToByteString(bytes) {
     }
     return result;
 }
+
+// Decodes base64 (as used by the page upload hook when sending over
+// window.postMessage/runtime messaging) into the same binary-safe latin1
+// byte-string representation used by the multipart attachment helpers.
+export function base64ToByteString(base64) {
+    if (typeof base64 !== 'string') return '';
+    return atob(base64);
+}

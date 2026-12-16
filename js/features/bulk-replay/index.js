@@ -8,6 +8,7 @@ import { highlightHTTP } from '../../core/utils/network.js';
 import { getCapturedBody, toWireRequestText } from '../../core/utils/request-body.js';
 import { getCapturedMultipartBody, toWireMultipartBody, listEmptyFileParts } from '../../core/utils/multipart-body.js';
 import { getMultipartFileAttachments } from '../../network/multipart-attachments.js';
+import { attachCapturedUploadToRequest } from '../../network/upload-captures.js';
 import { prependMissingFilePartsWarning } from '../../ui/multipart-file-warning.js';
 import { byteStringToBytes } from '../../core/utils/byte-string.js';
 import { renderDiff } from '../../core/utils/misc.js';
@@ -1588,6 +1589,7 @@ export function setupBulkReplay() {
                 let wireRequestContent = toWireRequestText(requestContent, getCapturedBody(runOwner));
                 // An unedited multipart body's file content, missing from the HAR-based
                 // capture, is recovered from the webRequest-based raw capture.
+                if (runOwner) attachCapturedUploadToRequest(runOwner);
                 const multipartWire = toWireMultipartBody(
                     wireRequestContent,
                     getCapturedMultipartBody(runOwner),

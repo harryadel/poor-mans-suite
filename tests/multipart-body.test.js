@@ -24,9 +24,10 @@ const CAPTURED_BODY =
   'abc123\r\n' +
   '------BOUNDARY--';
 
-function makeRequest({ method = 'POST', url = 'https://example.com/my-account/avatar', capturedAt = Date.now() } = {}) {
+function makeRequest({ method = 'POST', url = 'https://example.com/my-account/avatar', capturedAt = Date.now(), tabId } = {}) {
   return {
     capturedAt,
+    ...(tabId !== undefined ? { tabId } : {}),
     request: {
       method,
       url,
@@ -66,6 +67,19 @@ describe('getCapturedMultipartBody', () => {
       method: request.request.method,
       url: request.request.url,
       tabId: inspectedTabId,
+      timeStamp: request.capturedAt,
+      requestBody: CAPTURED_BODY
+    });
+
+    expect(getCapturedMultipartBody(request)).toBe(CAPTURED_BODY);
+  });
+
+  it('matches a request carrying its source tab id, such as another tab capture', () => {
+    const request = makeRequest({ tabId: 7 });
+    recordRawCapture({
+      method: request.request.method,
+      url: request.request.url,
+      tabId: 7,
       timeStamp: request.capturedAt,
       requestBody: CAPTURED_BODY
     });

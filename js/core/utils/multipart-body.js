@@ -44,10 +44,11 @@ export function getCapturedMultipartBody(request) {
     const contentType = getHeaderValue(request?.request?.headers, 'content-type');
     if (!isMultipartContentType(contentType)) return null;
 
+    const tabId = typeof request?.tabId === 'number' ? request.tabId : inspectedTabId();
     return matchRawCapture({
         method: request?.request?.method,
         url: request?.request?.url,
-        tabId: inspectedTabId(),
+        tabId,
         capturedAt: request?.capturedAt
     });
 }
@@ -167,6 +168,27 @@ export function listMultipartFileParts(bodyText, contentType) {
  */
 export function listEmptyFileParts(bodyText, contentType) {
     return listMultipartFileParts(bodyText, contentType).filter(part => !part.hasContent);
+}
+
+/**
+ * Snapshot of the request text's multipart file parts, used by the pre-send
+ * attachment bar and Send guard to decide what still needs file bytes.
+ * @param {string} requestText - Raw request text from the editor
+ * @returns {{contentType: string|null, fileParts: Array, emptyFileParts: Array}}
+ */
+export function getMultipartRequestParts(requestText) {
+    const contentType = getRequestContentType(requestText);
+    if (!isMultipartContentType(contentType)) {
+        return { contentType, fileParts: [], emptyFileParts: [] };
+    }
+    const parts = splitRequestText(requestText);
+    if (!parts) return { contentType, fileParts: [], emptyFileParts: [] };
+    const fileParts = listMultipartFileParts(parts.body, contentType);
+    return {
+        contentType,
+        fileParts,
+        emptyFileParts: fileParts.filter(part => !part.hasContent)
+    };
 }
 
 /**
