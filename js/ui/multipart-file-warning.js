@@ -3,6 +3,7 @@
 // bytes, so the only way to replay the actual file is for the user to pick it.
 import { bytesToByteString } from '../core/utils/byte-string.js';
 import { setMultipartFileAttachment } from '../network/multipart-attachments.js';
+import { events } from '../core/events.js';
 
 export function createMissingFilePartsWarning(ownerRequest, fileParts) {
     const banner = document.createElement('div');
@@ -44,6 +45,7 @@ export function createMissingFilePartsWarning(ownerRequest, fileParts) {
                     filename: part.filename,
                     bytes: bytesToByteString(new Uint8Array(buffer))
                 });
+                events.emit('multipart:attachment-changed');
                 status.textContent = `Attached ${file.name} (${buffer.byteLength} bytes). Press Send again to replay with this file.`;
             } catch (err) {
                 status.textContent = `Could not read ${file.name}: ${err.message}`;

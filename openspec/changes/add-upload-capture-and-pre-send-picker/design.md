@@ -1,0 +1,13 @@
+## Context
+
+Chrome doesn't expose uploaded file bytes through HAR or `webRequest`. The bytes do exist in the page's JavaScript just before the upload is sent. The extension already requires the optional `<all_urls>` host permission for multi-tab capture and replay, so page hooks can be gated behind the same opt-in.
+
+## Approach
+
+- **Page hook (MAIN world, `document_start`)**: save native `fetch`, `FormData`, `XMLHttpRequest` methods, and `HTMLFormElement.prototype.submit`. On `fetch` and `XHR.send` with a `FormData` body, snapshot file entries synchronously (field name, filename, ordinal among file parts, size) and read their bytes asynchronously with `Blob.arrayBuffer()`. The real network request is not delayed. Multipart `<form>` submissions are intercepted, captured, then submitted after the message is posted. Hooks are idempotent.
+- **Bridge (ISOLATED world, `document_start`)**: listen for the page hook's `window.postMessage` channel, validate the shape and total size, and call `chrome.runtime.sendMessage({ type: 'pms-upload-capture', capture })`. The panel receives `sender.tab.id` and matches requests on the inspected tab.
+- **Limits**: capture at most 10 MiB total and 50 file parts per request. Oversized uploads are skipped entirely (never truncated) and fall back to the manual picker.
+- **Matching**: the capture cache stores records by uppercase method, URL, tab ID, page send timestamp, and file parts. A request matches the capture with the closest timestamp within a 10-minute window, preferring the latest capture before the request's capture time. Attachments are stored per request object in a WeakMap so they survive later cache pruning and are shared by Send and Bulk Replay.
+- **Transport**: binary bytes are base64-encoded in the page and decoded to a latin1 byte string in the panel, then transmitted through the existing `Uint8Array` body path.
+- **Pre-send UI**: the attachment bar parses the editor's current request for multipart file parts with empty content. It shows a file input per empty part with either "Captured automatically", "Attached", or "Missing" status. Send recomputes the parts after applying attachments; if any remain empty and the user did not choose "Send without files", it shows/focuses the bar and returns without sending.
+- **Registration**: `chrome.scripting.registerContentScripts` registers both scripts for `<all_urls>` only when the optional host permission is granted. The background ensures registration on startup and on permission changes; the panel injects into the inspected tab on open and on permission grant so the current page is hooked immediately as well as future navigations.

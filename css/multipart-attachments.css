@@ -1,0 +1,100 @@
+.multipart-attachments-bar {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--accent-color) 8%, var(--sidebar-bg));
+    color: var(--text-color);
+    font-size: 12px;
+    max-height: 38%;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+
+.multipart-attachments-bar[hidden] {
+    display: none;
+}
+
+.multipart-attachments-bar.attention {
+    border: 1px solid var(--error-color);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error-color) 35%, transparent);
+}
+
+.multipart-attachments-header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.multipart-attachments-title {
+    font-weight: 600;
+}
+
+.multipart-attachments-hint {
+    color: var(--text-secondary, #9aa0a6);
+    font-size: 11px;
+}
+
+.multipart-attachments-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.multipart-attachment-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 3px 6px;
+    border-radius: var(--radius-sm, 4px);
+}
+
+.multipart-attachment-row.missing {
+    background: color-mix(in srgb, var(--error-color) 12%, transparent);
+}
+
+.multipart-attachment-row.captured,
+.multipart-attachment-row.attached {
+    background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+}
+
+.multipart-attachment-name {
+    font-weight: 600;
+    word-break: break-all;
+}
+
+.multipart-attachment-status {
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.multipart-attachment-row.missing .multipart-attachment-status {
+    color: var(--error-color);
+}
+
+.multipart-attachment-input {
+    max-width: 230px;
+    font-size: 11px;
+}
+
+.multipart-attachments-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 6px;
+}
+
+.multipart-send-without-files {
+    background: transparent;
+    color: var(--error-color);
+    border: 1px solid var(--error-color);
+    border-radius: var(--radius-sm, 4px);
+    padding: 3px 8px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.multipart-send-without-files:hover {
+    background: color-mix(in srgb, var(--error-color) 15%, transparent);
+}

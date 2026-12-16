@@ -7,6 +7,7 @@
     <title>Poor Man's Suite</title>
     <link rel="stylesheet" href="css/panel.css">
     <link rel="stylesheet" href="css/json-viewer.css">
+    <link rel="stylesheet" href="css/multipart-attachments.css">
     <!-- Highlight.js for syntax highlighting -->
     <link rel="stylesheet" href="css/github-dark.min.css" id="hljs-style">
     <script src="lib/highlight.min.js"></script>
@@ -312,6 +313,7 @@
                         <button class="view-tab" data-view="hex" data-pane="request">Hex</button>
                     </div>
                     <div class="pane-body">
+                        <div id="multipart-attachments-bar" class="multipart-attachments-bar" hidden></div>
                         <div class="editor-container">
                             <div id="req-view-pretty" class="view-content active">
                                 <div id="raw-request-input" contenteditable="true" class="editor" spellcheck="false">

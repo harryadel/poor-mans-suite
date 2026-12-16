@@ -15,6 +15,7 @@ export function initUI() {
     elements.searchBar = document.getElementById('search-bar');
     elements.regexToggle = document.getElementById('regex-toggle');
     elements.rawRequestInput = document.getElementById('raw-request-input');
+    elements.multipartAttachmentsBar = document.getElementById('multipart-attachments-bar');
     elements.useHttpsCheckbox = document.getElementById('use-https');
     elements.sendBtn = document.getElementById('send-btn');
     elements.rawResponseDisplay = document.getElementById('raw-response-display');

@@ -1,5 +1,6 @@
 // Background service worker
 import { buildCapturedRequestRecord } from './js/network/background-capture.js';
+import { ensureUploadCaptureScripts } from './js/network/upload-capture-registration.js';
 
 const ports = new Set();
 const requestMap = new Map();
@@ -658,11 +659,24 @@ function setupListeners() {
 // Initial setup
 setupListeners();
 
+// Keep the page upload capture scripts gated by the optional host permission.
+ensureUploadCaptureScripts().catch(error => {
+    console.warn('Unable to initialize upload capture scripts:', error);
+});
+
 // Listen for permission changes
 if (chrome.permissions) {
     chrome.permissions.onAdded.addListener((permissions) => {
         if (permissions.permissions && permissions.permissions.includes('webRequest')) {
             setupListeners();
+        }
+        if (permissions.origins && permissions.origins.includes('<all_urls>')) {
+            ensureUploadCaptureScripts().catch(() => {});
+        }
+    });
+    chrome.permissions.onRemoved?.addListener((permissions) => {
+        if (permissions.origins && permissions.origins.includes('<all_urls>')) {
+            ensureUploadCaptureScripts().catch(() => {});
         }
     });
 }
