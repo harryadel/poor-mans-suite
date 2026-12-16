@@ -6,7 +6,9 @@ import { calculateAttackRequestCount, generateAttackRequests } from './engine.js
 import { formatBytes } from '../../core/utils/format.js';
 import { highlightHTTP } from '../../core/utils/network.js';
 import { getCapturedBody, toWireRequestText } from '../../core/utils/request-body.js';
-import { getCapturedMultipartBody, toWireMultipartBody } from '../../core/utils/multipart-body.js';
+import { getCapturedMultipartBody, toWireMultipartBody, listEmptyFileParts } from '../../core/utils/multipart-body.js';
+import { getMultipartFileAttachments } from '../../network/multipart-attachments.js';
+import { prependMissingFilePartsWarning } from '../../ui/multipart-file-warning.js';
 import { byteStringToBytes } from '../../core/utils/byte-string.js';
 import { renderDiff } from '../../core/utils/misc.js';
 import { escapeHtml } from '../../core/utils/dom.js';
@@ -1555,6 +1557,10 @@ export function setupBulkReplay() {
                         });
                     }
 
+                    if (result.missingFileParts && result.missingFileParts.length > 0) {
+                        prependMissingFilePartsWarning(elements.rawResponseDisplay, result.runOwner, result.missingFileParts);
+                    }
+
                     if (result.runOwner) {
                         activateRepeaterContext({
                             ownerRequest: result.runOwner,
@@ -1582,7 +1588,11 @@ export function setupBulkReplay() {
                 let wireRequestContent = toWireRequestText(requestContent, getCapturedBody(runOwner));
                 // An unedited multipart body's file content, missing from the HAR-based
                 // capture, is recovered from the webRequest-based raw capture.
-                const multipartWire = toWireMultipartBody(wireRequestContent, getCapturedMultipartBody(runOwner));
+                const multipartWire = toWireMultipartBody(
+                    wireRequestContent,
+                    getCapturedMultipartBody(runOwner),
+                    getMultipartFileAttachments(runOwner)
+                );
                 wireRequestContent = multipartWire.text;
                 const lines = wireRequestContent.split('\n');
                 if (lines.length === 0) throw new Error('No content');
@@ -1631,6 +1641,9 @@ export function setupBulkReplay() {
                 }
 
                 const body = bodyLines.join('\n');
+                const sentContentType = Object.entries(headers)
+                    .find(([name]) => name.toLowerCase() === 'content-type')?.[1];
+                const missingFileParts = listEmptyFileParts(body, sentContentType);
 
                 const options = {
                     method: method,
@@ -1679,6 +1692,7 @@ export function setupBulkReplay() {
                     responseMatchCaseSensitive,
                     terminationReason,
                     error: null,
+                    missingFileParts,
                     rawResponse,
                     scheme,
                     runOwner,
@@ -1719,6 +1733,7 @@ export function setupBulkReplay() {
                     responseMatchCaseSensitive,
                     terminationReason,
                     error: error.message,
+                    missingFileParts: [],
                     rawResponse: error.message,
                     scheme,
                     runOwner,

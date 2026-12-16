@@ -10,3 +10,15 @@ export function byteStringToBytes(text) {
     }
     return bytes;
 }
+
+// The inverse of byteStringToBytes: turn raw bytes (for example a file the
+// user re-attached through a file picker) into the binary-safe latin1 string
+// representation the multipart body helpers store in memory.
+export function bytesToByteString(bytes) {
+    let result = '';
+    const BATCH = 0x8000;
+    for (let i = 0; i < bytes.length; i += BATCH) {
+        result += String.fromCharCode.apply(null, bytes.subarray(i, i + BATCH));
+    }
+    return result;
+}

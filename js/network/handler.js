@@ -9,7 +9,9 @@ import { formatBytes } from '../core/utils/format.js';
 import { renderDiff } from '../core/utils/misc.js';
 import { highlightHTTP } from '../core/utils/network.js';
 import { getCapturedBody, toWireRequestText } from '../core/utils/request-body.js';
-import { getCapturedMultipartBody, toWireMultipartBody, hasEmptyFilePart } from '../core/utils/multipart-body.js';
+import { getCapturedMultipartBody, toWireMultipartBody, listEmptyFileParts } from '../core/utils/multipart-body.js';
+import { getMultipartFileAttachments } from './multipart-attachments.js';
+import { prependMissingFilePartsWarning } from '../ui/multipart-file-warning.js';
 import { generateHexView } from '../ui/hex-view.js'
 import { generateJsonView } from '../ui/json-view.js'
 import { saveEditorState, refreshActivePreview } from '../ui/request-editor.js';
@@ -75,7 +77,11 @@ export async function handleSendRequest() {
         // A multipart body's file content may be missing from the HAR-based
         // capture; an unedited one is recovered from the webRequest-based
         // raw capture, when one was recorded for this request.
-        const multipartWire = toWireMultipartBody(wireContent, getCapturedMultipartBody(ownerRequest));
+        const multipartWire = toWireMultipartBody(
+            wireContent,
+            getCapturedMultipartBody(ownerRequest),
+            getMultipartFileAttachments(ownerRequest)
+        );
         wireContent = multipartWire.text;
         const { url, options, method, filteredHeaders, bodyText } = parseRequest(wireContent, useHttps, {
             rawMultipartBody: multipartWire.raw
@@ -121,18 +127,17 @@ export async function handleSendRequest() {
             elements.rawResponseDisplay.innerHTML = highlightHTTP(rawResponse);
         }
 
-        // A multipart body whose file part is still empty after the fidelity
-        // substitution above means no raw capture was available to recover it:
-        // the request was just sent with an empty file, not the one the user
-        // thinks they are replaying. Warn rather than leave that silent.
+        // Chrome's HAR and webRequest capture APIs both omit uploaded file
+        // contents, so an empty file part here means the request was just sent
+        // without the file the user thinks they are replaying. Say why plainly
+        // and offer to attach the file(s) for the next send.
         const sentContentType = Object.entries(filteredHeaders)
             .find(([name]) => name.toLowerCase() === 'content-type')?.[1];
-        if (hasEmptyFilePart(bodyText, sentContentType)) {
-            elements.rawResponseDisplay.innerHTML =
-                '<div style="padding: 10px; margin-bottom: 10px; border: 1px solid var(--error-color); border-radius: 4px; color: var(--error-color);">' +
-                '⚠️ This request\'s file upload has no content. Chrome DevTools could not capture it, and no other capture of it was available, so the file was sent empty.' +
-                '</div>' + elements.rawResponseDisplay.innerHTML;
-        }
+        prependMissingFilePartsWarning(
+            elements.rawResponseDisplay,
+            ownerRequest,
+            listEmptyFileParts(bodyText, sentContentType)
+        );
 
         elements.rawResponseDisplay.style.display = 'block';
         elements.rawResponseDisplay.style.visibility = 'visible';
@@ -196,6 +201,7 @@ export async function handleSendRequest() {
         }
     }
 }
+
 
 function showError(rawError) {
     elements.resStatus.textContent = 'Error';
