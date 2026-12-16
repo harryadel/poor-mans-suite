@@ -5,8 +5,13 @@ import {
   isMultipartContentType,
   getCapturedMultipartBody,
   toWireMultipartBody,
-  hasEmptyFilePart
+  hasEmptyFilePart,
+  listMultipartFileParts,
+  listEmptyFileParts,
+  applyMultipartFileContents
 } from '../js/core/utils/multipart-body.js';
+import { byteStringToBytes } from '../js/core/utils/byte-string.js';
+import { parseRequest } from '../js/network/capture.js';
 import { recordRawCapture, clearRawCaptureCache } from '../js/network/raw-body-cache.js';
 
 const CAPTURED_BODY =
@@ -163,4 +168,156 @@ describe('hasEmptyFilePart', () => {
     expect(hasEmptyFilePart(undefined, CONTENT_TYPE)).toBe(false);
     expect(hasEmptyFilePart(null, CONTENT_TYPE)).toBe(false);
   });
+});
+
+
+const EMPTY_UPLOAD_BODY =
+    '------BOUNDARY\r\n' +
+    'Content-Disposition: form-data; name="csrf"\r\n\r\n' +
+    'abc123\r\n' +
+    '------BOUNDARY\r\n' +
+    'Content-Disposition: form-data; name="avatar"; filename="shell.php"\r\n' +
+    'Content-Type: application/octet-stream\r\n\r\n\r\n' +
+    '------BOUNDARY--';
+
+const FILE_BYTES = '\x00\xff\xd8\x0a\x0d\x80\x41'; // invalid UTF-8, lone 0x0A/0x0D included
+
+function requestWithBody(body, lineEnding = '\n') {
+    return [
+        'POST /my-account/avatar HTTP/1.1',
+        'Host: example.com',
+        'Content-Type: multipart/form-data; boundary=----BOUNDARY',
+        '',
+        body
+    ].join(lineEnding);
+}
+
+describe('listMultipartFileParts / listEmptyFileParts', () => {
+    const CONTENT_TYPE = 'multipart/form-data; boundary=----BOUNDARY';
+
+    it('lists file parts with filenames and empty state, ignoring text fields', () => {
+        const parts = listMultipartFileParts(EMPTY_UPLOAD_BODY, CONTENT_TYPE);
+        expect(parts).toEqual([{ index: 0, filename: 'shell.php', hasContent: false }]);
+
+        const captured = listMultipartFileParts(CAPTURED_BODY, CONTENT_TYPE);
+        expect(captured).toEqual([{ index: 0, filename: 'shell.php', hasContent: true }]);
+    });
+
+    it('returns only empty file parts', () => {
+        expect(listEmptyFileParts(EMPTY_UPLOAD_BODY, CONTENT_TYPE)).toEqual([
+            { index: 0, filename: 'shell.php', hasContent: false }
+        ]);
+        expect(listEmptyFileParts(CAPTURED_BODY, CONTENT_TYPE)).toEqual([]);
+    });
+
+    it('detects empty uploads with LF-only collapsed line endings too', () => {
+        const lfBody = EMPTY_UPLOAD_BODY.replace(/\r\n/g, '\n');
+        expect(listEmptyFileParts(lfBody, CONTENT_TYPE)).toEqual([
+            { index: 0, filename: 'shell.php', hasContent: false }
+        ]);
+    });
+});
+
+describe('applyMultipartFileContents', () => {
+    const CONTENT_TYPE = 'multipart/form-data; boundary=----BOUNDARY';
+
+    it('inserts user-supplied bytes into the matching file part only', () => {
+        const result = applyMultipartFileContents(EMPTY_UPLOAD_BODY, CONTENT_TYPE, [
+            { index: 0, filename: 'shell.php', bytes: FILE_BYTES }
+        ]);
+
+        const expected =
+            '------BOUNDARY\r\n' +
+            'Content-Disposition: form-data; name="csrf"\r\n\r\n' +
+            'abc123\r\n' +
+            '------BOUNDARY\r\n' +
+            'Content-Disposition: form-data; name="avatar"; filename="shell.php"\r\n' +
+            'Content-Type: application/octet-stream\r\n\r\n' +
+            FILE_BYTES + '\r\n' +
+            '------BOUNDARY--';
+        expect(result).toBe(expected);
+        expect(listEmptyFileParts(result, CONTENT_TYPE)).toEqual([]);
+    });
+
+    it('skips an attachment whose filename no longer matches the part', () => {
+        const result = applyMultipartFileContents(EMPTY_UPLOAD_BODY, CONTENT_TYPE, [
+            { index: 0, filename: 'other.png', bytes: FILE_BYTES }
+        ]);
+        expect(result).toBe(EMPTY_UPLOAD_BODY);
+    });
+
+    it('replaces by file-part index even when an earlier file part has content', () => {
+        const twoFiles =
+            '------BOUNDARY\r\n' +
+            'Content-Disposition: form-data; name="a"; filename="a.txt"\r\n\r\n' +
+            'first\r\n' +
+            '------BOUNDARY\r\n' +
+            'Content-Disposition: form-data; name="b"; filename="b.bin"\r\n\r\n\r\n' +
+            '------BOUNDARY--';
+        const result = applyMultipartFileContents(twoFiles, CONTENT_TYPE, [
+            { index: 1, filename: 'b.bin', bytes: FILE_BYTES }
+        ]);
+        expect(result).toContain('first\r\n');
+        expect(result).toContain('\r\n\r\n' + FILE_BYTES + '\r\n------BOUNDARY--');
+        expect(listMultipartFileParts(result, CONTENT_TYPE)).toEqual([
+            { index: 0, filename: 'a.txt', hasContent: true },
+            { index: 1, filename: 'b.bin', hasContent: true }
+        ]);
+    });
+});
+
+describe('toWireMultipartBody with user-attached files', () => {
+    const CONTENT_TYPE = 'multipart/form-data; boundary=----BOUNDARY';
+
+    it('injects attached file bytes into an unedited captured body and marks it raw', () => {
+        const editorText = requestWithBody(EMPTY_UPLOAD_BODY.replace(/\r\n/g, '\n'));
+        const result = toWireMultipartBody(editorText, EMPTY_UPLOAD_BODY, [
+            { index: 0, filename: 'shell.php', bytes: FILE_BYTES }
+        ]);
+
+        expect(result.raw).toBe(true);
+        expect(result.text.endsWith('\r\n\r\n' + FILE_BYTES + '\r\n------BOUNDARY--')).toBe(true);
+
+        const parsed = parseRequest(result.text, false, { rawMultipartBody: result.raw });
+        expect(parsed.options.body).toBeInstanceOf(Uint8Array);
+        const sent = Array.from(parsed.options.body).map(b => String.fromCharCode(b)).join('');
+        expect(sent).toContain('\r\n\r\n' + FILE_BYTES + '\r\n------BOUNDARY--');
+        expect(listEmptyFileParts(sent, CONTENT_TYPE)).toEqual([]);
+    });
+
+    it('works without a captured body, turning an LF editor body into CRLF bytes', () => {
+        const editorText = requestWithBody(EMPTY_UPLOAD_BODY.replace(/\r\n/g, '\n'));
+        const result = toWireMultipartBody(editorText, null, [
+            { index: 0, filename: 'shell.php', bytes: FILE_BYTES }
+        ]);
+
+        expect(result.raw).toBe(true);
+        const body = result.text.split('\n\n')[1];
+        expect(body).toContain('\r\nContent-Disposition: form-data; name="avatar"');
+        expect(body).toContain('\r\n\r\n' + FILE_BYTES + '\r\n------BOUNDARY--');
+    });
+
+    it('applies attached files even when the editor body was edited, preserving the edit', () => {
+        const editedEditorText = requestWithBody(
+            EMPTY_UPLOAD_BODY.replace('abc123', 'edited-token').replace(/\r\n/g, '\n')
+        );
+        const result = toWireMultipartBody(editedEditorText, EMPTY_UPLOAD_BODY, [
+            { index: 0, filename: 'shell.php', bytes: FILE_BYTES }
+        ]);
+
+        expect(result.raw).toBe(true);
+        expect(result.text).toContain('edited-token');
+        expect(result.text).toContain('\r\n\r\n' + FILE_BYTES + '\r\n------BOUNDARY--');
+    });
+
+    it('leaves the result unchanged when none of the attachments match a file part', () => {
+        const editorText = requestWithBody(EMPTY_UPLOAD_BODY.replace(/\r\n/g, '\n'));
+        const baseline = toWireMultipartBody(editorText, EMPTY_UPLOAD_BODY);
+        const result = toWireMultipartBody(editorText, EMPTY_UPLOAD_BODY, [
+            { index: 0, filename: 'wrong.bin', bytes: FILE_BYTES }
+        ]);
+        expect(result).toEqual(baseline);
+        expect(listEmptyFileParts(parseRequest(result.text, false, { rawMultipartBody: result.raw }).bodyText, CONTENT_TYPE))
+            .toHaveLength(1);
+    });
 });
