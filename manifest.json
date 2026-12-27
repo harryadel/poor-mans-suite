@@ -12,9 +12,7 @@
     ],
     "optional_host_permissions": [
         "<all_urls>",
-        "https://api.openai.com/*",
-        "http://localhost:11434/*",
-        "http://127.0.0.1:11434/*"
+        "https://api.openai.com/*"
     ],
     "icons": {
         "16": "icons/icon16.png",
