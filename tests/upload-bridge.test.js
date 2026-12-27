@@ -13,9 +13,12 @@ function createBridgeEnv() {
     const window = {
         addEventListener(type, listener) {
             (listeners[type] ||= []).push(listener);
-        }
+        },
+        postMessage: vi.fn()
     };
+    const storageListeners = [];
     const chrome = {
+        storage: { onChanged: { addListener: listener => storageListeners.push(listener) } },
         runtime: {
             lastError: undefined,
             sendMessage: vi.fn((message, callback) => {
@@ -35,7 +38,9 @@ function createBridgeEnv() {
         }
     }
 
-    return { window, chrome, sent, dispatch, context };
+    const changeStorage = (changes, area = 'local') => storageListeners.forEach(listener => listener(changes, area));
+
+    return { window, listeners, chrome, sent, dispatch, changeStorage, context };
 }
 
 function validCapture(overrides = {}) {
@@ -63,6 +68,22 @@ describe('upload capture bridge', () => {
 
         expect(env.chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
         expect(env.sent).toEqual([{ type: 'pms-upload-capture', capture }]);
+    });
+
+    it('forwards a capture delivered as an event unless it is invalid or capture is off', () => {
+        const env = createBridgeEnv();
+        const capture = validCapture();
+        const send = detail => env.listeners['poor-mans-suite-upload'][0]({ detail });
+
+        send(JSON.stringify(capture));
+        expect(env.sent).toEqual([{ type: 'pms-upload-capture', capture }]);
+
+        send('not json');
+        send(capture);
+        send(JSON.stringify(validCapture({ parts: [] })));
+        env.changeStorage({ upload_capture_enabled: { newValue: false } });
+        send(JSON.stringify(capture));
+        expect(env.sent).toHaveLength(1);
     });
 
     it('ignores unrelated messages and messages from another window', () => {
@@ -122,6 +143,26 @@ describe('upload capture bridge', () => {
         env.dispatch({ channel: 'poor-mans-suite-upload', type: 'capture', capture: tooLarge });
 
         expect(env.sent).toHaveLength(0);
+    });
+
+    it('stops forwarding and tells the page hook when the Settings switch changes', () => {
+        const env = createBridgeEnv();
+        const message = { channel: 'poor-mans-suite-upload', type: 'capture', capture: validCapture() };
+
+        env.changeStorage({ other: { newValue: false } });
+        env.changeStorage({ upload_capture_enabled: { newValue: false } }, 'sync');
+        expect(env.window.postMessage).not.toHaveBeenCalled();
+
+        env.changeStorage({ upload_capture_enabled: { newValue: false } });
+        env.dispatch(message);
+        expect(env.sent).toHaveLength(0);
+        expect(env.window.postMessage).toHaveBeenLastCalledWith(
+            { channel: 'poor-mans-suite-upload', type: 'set-enabled', enabled: false }, '*'
+        );
+
+        env.changeStorage({ upload_capture_enabled: { newValue: true } });
+        env.dispatch(message);
+        expect(env.sent).toHaveLength(1);
     });
 
     it('is idempotent when loaded more than once', () => {

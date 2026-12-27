@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const hookSource = readFileSync(resolve(process.cwd(), 'js/content/upload-hook.js'), 'utf8');
 
-function createHookEnv() {
+function createHookEnv({ syncReads = false } = {}) {
     const messages = [];
+    const events = [];
+    const blobs = new Map();
     const listeners = {};
     const native = {
         fetchCalls: [],
@@ -21,6 +23,7 @@ function createHookEnv() {
                 if (part instanceof Uint8Array) bytes.push(...part);
                 else if (part instanceof ArrayBuffer) bytes.push(...new Uint8Array(part));
                 else if (ArrayBuffer.isView(part)) bytes.push(...new Uint8Array(part.buffer, part.byteOffset, part.byteLength));
+                else if (part instanceof FakeBlob) bytes.push(...part._bytes);
                 else if (typeof part === 'string') bytes.push(...new TextEncoder().encode(part));
             }
             this._bytes = bytes;
@@ -77,7 +80,13 @@ function createHookEnv() {
             this._url = url;
         }
 
+        overrideMimeType() {}
+
         send(body) {
+            if (this._url.startsWith('blob:')) {
+                this.responseText = String.fromCharCode(...blobs.get(this._url)._bytes.map(b => (b < 0x80 ? b : 0xf700 + b)));
+                return;
+            }
             native.xhrSendCalls.push({ xhr: this, body });
         }
     }
@@ -88,7 +97,15 @@ function createHookEnv() {
         native.formSubmitCalls.push(this);
     };
 
+    class FakeElement {
+        getAttribute(name) {
+            return this._attributes?.[name] ?? null;
+        }
+    }
+
+    const document = { URL: 'https://example.com/page', baseURI: 'https://example.com/page' };
     const window = {
+        Element: FakeElement,
         location: { href: 'https://example.com/page' },
         FormData: FakeFormData,
         Blob: FakeBlob,
@@ -103,6 +120,9 @@ function createHookEnv() {
         addEventListener(type, listener) {
             (listeners[type] ||= []).push(listener);
         },
+        dispatchEvent(event) {
+            events.push(event);
+        },
         postMessage(message, targetOrigin) {
             messages.push({ message, targetOrigin });
         }
@@ -110,13 +130,31 @@ function createHookEnv() {
 
     const context = {
         window,
+        document,
         Blob: FakeBlob,
         File: FakeFile,
         FormData: FakeFormData,
         Request: FakeRequest,
         XMLHttpRequest: FakeXMLHttpRequest,
         HTMLFormElement: FakeHTMLFormElement,
-        URL,
+        URL: class extends URL {
+            static createObjectURL(blob) {
+                if (!syncReads) throw new Error('blocked by page policy');
+                const url = `blob:${blobs.size}`;
+                blobs.set(url, blob);
+                return url;
+            }
+
+            static revokeObjectURL(url) {
+                blobs.delete(url);
+            }
+        },
+        CustomEvent: class {
+            constructor(type, init) {
+                this.type = type;
+                this.detail = init.detail;
+            }
+        },
         btoa,
         setTimeout,
         clearTimeout,
@@ -130,7 +168,7 @@ function createHookEnv() {
     vm.createContext(context);
     vm.runInContext(hookSource, context);
 
-    return { window, context, messages, listeners, native, Blob: FakeBlob, File: FakeFile, FormData: FakeFormData, HTMLFormElement: FakeHTMLFormElement };
+    return { window, context, messages, events, blobs, listeners, native, Blob: FakeBlob, File: FakeFile, FormData: FakeFormData, HTMLFormElement: FakeHTMLFormElement };
 }
 
 const BINARY_BYTES = [0x00, 0x0a, 0x0d, 0x80, 0xff, 0x41];
@@ -214,52 +252,128 @@ describe('page upload hook', () => {
         expect(decodeCapture(capture.parts[0])).toBe(String.fromCharCode(...BINARY_BYTES));
     });
 
-    it('captures multipart form submissions before allowing the native submission', async () => {
+    function createForm(env, attributes, entries) {
+        const form = new env.HTMLFormElement();
+        form._attributes = attributes;
+        form._entries = entries;
+        return form;
+    }
+
+    function submitEvent(target, submitter = null) {
+        return { target, submitter, defaultPrevented: false, preventDefault: vi.fn() };
+    }
+
+    it('reports submitted files before returning so an unloading page cannot lose them', () => {
+        const env = createHookEnv({ syncReads: true });
+        const file = new env.File([Uint8Array.from([0xef, 0xbb, 0xbf, ...BINARY_BYTES])], 'doc.bin');
+        const attributes = { method: 'post', enctype: 'multipart/form-data', action: '/submit' };
+        const event = submitEvent(createForm(env, attributes, [['doc', file]]));
+
+        env.listeners.submit[0](event);
+
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        expect(env.events).toHaveLength(1);
+        expect(env.events[0].type).toBe('poor-mans-suite-upload');
+        const capture = JSON.parse(env.events[0].detail);
+        expect(capture).toMatchObject({ method: 'POST', url: 'https://example.com/submit' });
+        expect(decodeCapture(capture.parts[0])).toBe(String.fromCharCode(0xef, 0xbb, 0xbf, ...BINARY_BYTES));
+        expect(env.native.xhrSendCalls).toHaveLength(0);
+        expect(env.blobs.size).toBe(0);
+    });
+
+    it('observes multipart form submissions without cancelling or repeating them', async () => {
         const env = createHookEnv();
         const file = new env.File([Uint8Array.from([0x00, 0xff])], 'doc.bin');
-        const form = new env.HTMLFormElement();
-        form.method = 'post';
-        form.enctype = 'multipart/form-data';
-        form.action = '/submit';
-        form._entries = [['note', 'hello'], ['doc', file]];
-        const event = {
-            target: form,
-            defaultPrevented: false,
-            preventDefault() {
-                this.defaultPrevented = true;
-            }
-        };
+        const form = createForm(env, { method: 'post', enctype: 'multipart/form-data', action: '/submit' }, [['note', 'hello'], ['doc', file]]);
+        const event = submitEvent(form);
 
         expect(env.listeners.submit).toHaveLength(1);
         env.listeners.submit[0](event);
+        await flush();
 
-        expect(event.defaultPrevented).toBe(true);
+        expect(event.preventDefault).not.toHaveBeenCalled();
         expect(env.native.formSubmitCalls).toHaveLength(0);
-
-        await new Promise(resolve => setTimeout(resolve, 10));
-
         expect(env.messages).toHaveLength(1);
         expect(env.messages[0].message.capture.url).toBe('https://example.com/submit');
         expect(decodeCapture(env.messages[0].message.capture.parts[0])).toBe('\x00\xff');
-        expect(env.native.formSubmitCalls).toEqual([form]);
     });
 
-    it('captures and completes form.submit() calls', async () => {
+    it('records the destination set by the submit button', async () => {
         const env = createHookEnv();
         const file = new env.File([Uint8Array.from([0x61])], 'a.txt');
-        const form = new env.HTMLFormElement();
-        form.method = 'post';
-        form.enctype = 'multipart/form-data';
-        form.action = 'https://other.example/upload';
-        form._entries = [['file', file]];
+        const form = createForm(env, { action: '/draft' }, [['file', file]]);
+        const submitter = { _attributes: { formaction: '/publish', formmethod: 'POST', formenctype: 'multipart/form-data' } };
+
+        env.listeners.submit[0](submitEvent(form, submitter));
+        await flush();
+
+        expect(env.messages[0].message.capture.url).toBe('https://example.com/publish');
+    });
+
+    it('is not confused by fields named action or method, and defaults to the document URL', async () => {
+        const env = createHookEnv();
+        const file = new env.File([Uint8Array.from([0x61])], 'a.txt');
+        const form = createForm(env, { method: 'post', enctype: 'multipart/form-data' }, [['file', file]]);
+        form.action = { name: 'action' };
+        form.method = { name: 'method' };
+
+        env.listeners.submit[0](submitEvent(form));
+        await flush();
+
+        expect(env.messages[0].message.capture.url).toBe('https://example.com/page');
+    });
+
+    it('ignores submissions the page cancelled and forms that are not multipart POSTs', async () => {
+        const env = createHookEnv();
+        const entries = [['file', new env.File([Uint8Array.from([0x61])], 'a.txt')]];
+        const multipart = { method: 'post', enctype: 'multipart/form-data' };
+
+        env.listeners.submit[0]({ ...submitEvent(createForm(env, multipart, entries)), defaultPrevented: true });
+        env.listeners.submit[0](submitEvent(createForm(env, { method: 'post' }, entries)));
+        env.listeners.submit[0](submitEvent(createForm(env, { ...multipart, method: 'get' }, entries)));
+        await flush();
+
+        expect(env.messages).toHaveLength(0);
+    });
+
+    it('captures form.submit() calls without delaying them', async () => {
+        const env = createHookEnv();
+        const file = new env.File([Uint8Array.from([0x61])], 'a.txt');
+        const form = createForm(env, { method: 'post', enctype: 'multipart/form-data', action: 'https://other.example/upload' }, [['file', file]]);
 
         env.window.HTMLFormElement.prototype.submit.call(form);
-        expect(env.native.formSubmitCalls).toHaveLength(0);
-        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(env.native.formSubmitCalls).toEqual([form]);
+        await flush();
 
         expect(env.messages).toHaveLength(1);
         expect(env.messages[0].message.capture.parts[0].filename).toBe('a.txt');
         expect(env.native.formSubmitCalls).toEqual([form]);
+    });
+
+    it('stops and resumes when the Settings switch changes', async () => {
+        const env = createHookEnv();
+        const upload = async () => {
+            const body = new env.FormData();
+            body.append('file', new env.File([Uint8Array.from([0x61])], 'a.txt'));
+            env.window.fetch('/upload', { method: 'POST', body });
+            await flush();
+        };
+        const setEnabled = (enabled, source = env.window) => env.listeners.message[0]({
+            source, data: { channel: 'poor-mans-suite-upload', type: 'set-enabled', enabled }
+        });
+
+        setEnabled(false);
+        await upload();
+        expect(env.native.fetchCalls).toHaveLength(1);
+        expect(env.messages).toHaveLength(0);
+
+        setEnabled(true, {});
+        await upload();
+        expect(env.messages).toHaveLength(0);
+
+        setEnabled(true);
+        await upload();
+        expect(env.messages).toHaveLength(1);
     });
 
     it('skips oversized uploads and requests with too many parts instead of truncating', async () => {

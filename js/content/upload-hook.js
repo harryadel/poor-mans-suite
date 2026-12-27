@@ -2,7 +2,8 @@
 // Runs in the MAIN world at document_start so it sees uploads before page code
 // sends them. Chrome's extension capture APIs omit uploaded file bytes, but the
 // File/Blob objects used to build a FormData upload are available here. This
-// script only observes and reports file parts; it never delays fetch/XHR.
+// script only observes and reports file parts; it never delays or changes the
+// page's own requests.
 (function installPoorMansSuiteUploadHook() {
     if (window.__poorMansSuiteUploadHookInstalled) return;
     window.__poorMansSuiteUploadHookInstalled = true;
@@ -14,11 +15,14 @@
     const NativeFormData = window.FormData;
     const nativeFormDataEntries = NativeFormData?.prototype?.entries;
     const nativeFetch = window.fetch;
-    const xhrProto = window.XMLHttpRequest?.prototype;
+    const NativeXHR = window.XMLHttpRequest;
+    const xhrProto = NativeXHR?.prototype;
     const nativeXhrOpen = xhrProto?.open;
     const nativeXhrSend = xhrProto?.send;
     const nativeFormSubmit = window.HTMLFormElement?.prototype?.submit;
+    const nativeGetAttribute = window.Element?.prototype?.getAttribute;
     const requestBodies = new WeakMap();
+    let enabled = true;
 
     function isFormData(value) {
         return Boolean(NativeFormData && value instanceof NativeFormData);
@@ -90,9 +94,50 @@
         return btoa(binary);
     }
 
+    // Reads a Blob before returning. Async reads lose the race against a page
+    // unloading after a form submission. Throws where the page's policies forbid
+    // it, and the caller falls back to an async read.
+    function readBlobSync(blob) {
+        // The extra first byte stops a byte order mark from changing the decoding.
+        const url = URL.createObjectURL(new Blob(['x', blob]));
+        try {
+            const xhr = new NativeXHR();
+            nativeXhrOpen.call(xhr, 'GET', url, false);
+            // Maps every byte to one character whose low 8 bits are that byte.
+            xhr.overrideMimeType('text/plain; charset=x-user-defined');
+            nativeXhrSend.call(xhr);
+            const text = xhr.responseText;
+            if (text.length !== blob.size + 1) throw new Error('Incomplete read');
+            const bytes = new Uint8Array(blob.size);
+            for (let i = 0; i < bytes.length; i++) bytes[i] = text.charCodeAt(i + 1);
+            return bytes;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    function captureBeforeUnload(method, url, parts, timeStamp) {
+        try {
+            if (!/^https?:/i.test(url) || !canCapture(parts)) return;
+            const capture = {
+                method,
+                url,
+                timeStamp,
+                parts: parts.map(({ index, fieldName, filename, size, blob }) => ({
+                    index, fieldName, filename, size, bytes: bytesToBase64(readBlobSync(blob))
+                }))
+            };
+            // Events reach the bridge synchronously, unlike postMessage. Only
+            // strings cross between the page and extension worlds.
+            window.dispatchEvent(new CustomEvent(CHANNEL, { detail: JSON.stringify(capture) }));
+        } catch {
+            queueCapture(method, url, parts, timeStamp);
+        }
+    }
+
     async function queueCapture(method, url, parts, timeStamp) {
         try {
-            if (!url || !/^https?:/i.test(url) || !canCapture(parts)) return false;
+            if (!enabled || !url || !/^https?:/i.test(url) || !canCapture(parts)) return false;
 
             const capturedParts = await Promise.all(parts.map(async part => {
                 try {
@@ -116,6 +161,7 @@
                 if (total > MAX_TOTAL_BYTES) return false;
             }
 
+            if (!enabled) return false;
             window.postMessage({
                 channel: CHANNEL,
                 type: 'capture',
@@ -220,77 +266,57 @@
         };
     }
 
-    function getMultipartFormParts(form) {
+    // Read content attributes directly: a field named "action" or "method"
+    // shadows the matching form property.
+    function getAttribute(element, name) {
         try {
-            if (!form || typeof form !== 'object' || !NativeFormData) return [];
-            if (String(form.method || 'get').toLowerCase() !== 'post') return [];
-            if (String(form.enctype || '').toLowerCase() !== 'multipart/form-data') return [];
-            return snapshotFormData(new NativeFormData(form));
-        } catch {
-            return [];
-        }
-    }
-
-    function getFormUrl(form) {
-        try {
-            return resolveUrl(form.action || window.location.href);
+            return element ? nativeGetAttribute.call(element, name) : null;
         } catch {
             return null;
         }
     }
 
-    // Native multipart form submissions need the bytes reported before the
-    // navigation tears down the page, so those submissions are briefly delayed.
+    function observeFormSubmission(form, submitter) {
+        try {
+            if (!enabled || !form || !NativeFormData) return;
+            // A submit button's form* attributes override the form's own.
+            const resolve = name => getAttribute(submitter, `form${name}`) ?? getAttribute(form, name) ?? '';
+            if (resolve('method').toLowerCase() !== 'post') return;
+            if (resolve('enctype').toLowerCase() !== 'multipart/form-data') return;
+
+            const parts = snapshotFormData(new NativeFormData(form));
+            if (!parts.length) return;
+            const action = resolve('action').trim();
+            const url = action ? new URL(action, document.baseURI).href : document.URL;
+            captureBeforeUnload('POST', url, parts, Date.now());
+        } catch {
+            // Observation must never affect the page's submission.
+        }
+    }
+
+    // Native submissions are only observed. Cancelling and resubmitting would
+    // lose the clicked button and its overrides.
     try {
         if (window.HTMLFormElement && typeof nativeFormSubmit === 'function') {
-            window.addEventListener('submit', function poorMansSuiteSubmit(event) {
-                try {
-                    if (event.defaultPrevented) return;
-                    const form = event.target;
-                    const parts = getMultipartFormParts(form);
-                    const url = getFormUrl(form);
-                    if (!parts.length || !url || !canCapture(parts)) return;
-
-                    event.preventDefault();
-                    queueCapture('POST', url, parts, Date.now()).finally(() => {
-                        setTimeout(() => {
-                            try {
-                                nativeFormSubmit.call(form);
-                            } catch {
-                                // Ignore cancellation or form removal.
-                            }
-                        }, 0);
-                    });
-                } catch {
-                    // Never break native form submission.
-                }
+            window.addEventListener('submit', event => {
+                if (!event.defaultPrevented) observeFormSubmission(event.target, event.submitter);
             }, false);
 
             window.HTMLFormElement.prototype.submit = function poorMansSuiteFormSubmit() {
-                try {
-                    const form = this;
-                    const parts = getMultipartFormParts(form);
-                    const url = getFormUrl(form);
-                    if (parts.length && url && canCapture(parts)) {
-                        const args = arguments;
-                        queueCapture('POST', url, parts, Date.now()).finally(() => {
-                            setTimeout(() => {
-                                try {
-                                    nativeFormSubmit.apply(form, args);
-                                } catch {
-                                    // Ignore cancellation or form removal.
-                                }
-                            }, 0);
-                        });
-                        return;
-                    }
-                } catch {
-                    // Fall through to the native submission.
-                }
+                observeFormSubmission(this, null);
                 return nativeFormSubmit.apply(this, arguments);
             };
         }
     } catch {
         // Form capture is best-effort; fetch/XHR capture remains active.
     }
+
+    // The isolated-world bridge relays changes to the Settings switch.
+    window.addEventListener('message', event => {
+        if (event.source !== window) return;
+        const data = event.data;
+        if (data?.channel === CHANNEL && data.type === 'set-enabled') {
+            enabled = data.enabled === true;
+        }
+    });
 })();

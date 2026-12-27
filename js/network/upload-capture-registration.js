@@ -1,11 +1,14 @@
 // Registers and injects the page upload capture scripts. The scripts are only
-// active while the optional <all_urls> host permission is granted, matching
-// the extension's existing capture/replay opt-in.
+// active while the optional <all_urls> host permission is granted and the
+// upload capture switch in Settings is on (the default).
 
 export const UPLOAD_BRIDGE_SCRIPT_ID = 'pms-upload-bridge';
 export const UPLOAD_HOOK_SCRIPT_ID = 'pms-upload-hook';
 export const UPLOAD_BRIDGE_SCRIPT_FILE = 'js/content/upload-bridge.js';
 export const UPLOAD_HOOK_SCRIPT_FILE = 'js/content/upload-hook.js';
+// Kept in chrome.storage.local because the service worker and content scripts
+// cannot read the panel's localStorage.
+export const UPLOAD_CAPTURE_SETTING_KEY = 'upload_capture_enabled';
 
 export function getUploadCaptureScripts() {
     return [
@@ -38,9 +41,32 @@ async function hasAllUrlsPermission(chromeApi) {
 }
 
 /**
- * Makes the registered content scripts match the current host permission:
- * registers/updates them when <all_urls> is granted and unregisters them when
- * it is removed. Safe to call repeatedly (on startup and permission changes).
+ * Whether the user allows upload capture. On unless turned off; treated as off
+ * when the setting cannot be read, so files are never read against a choice.
+ */
+export async function isUploadCaptureEnabled(chromeApi = globalThis.chrome) {
+    try {
+        const stored = await chromeApi.storage.local.get(UPLOAD_CAPTURE_SETTING_KEY);
+        return stored?.[UPLOAD_CAPTURE_SETTING_KEY] !== false;
+    } catch {
+        return false;
+    }
+}
+
+export async function setUploadCaptureEnabled(enabled, chromeApi = globalThis.chrome) {
+    // background.js and the bridges in open pages react to this change.
+    await chromeApi.storage.local.set({ [UPLOAD_CAPTURE_SETTING_KEY]: Boolean(enabled) });
+    if (enabled) await injectUploadCaptureIntoInspectedTab(chromeApi);
+}
+
+async function isUploadCaptureAllowed(chromeApi) {
+    return await hasAllUrlsPermission(chromeApi) && await isUploadCaptureEnabled(chromeApi);
+}
+
+/**
+ * Makes the registered content scripts match the host permission and the
+ * Settings switch: registers/updates them when both allow capture and
+ * unregisters them otherwise. Safe to call repeatedly.
  */
 export async function ensureUploadCaptureScripts(chromeApi = globalThis.chrome) {
     if (!chromeApi?.scripting || !chromeApi?.permissions) return false;
@@ -53,9 +79,9 @@ export async function ensureUploadCaptureScripts(chromeApi = globalThis.chrome) 
         existing = [];
     }
     const existingIds = new Set((existing || []).map(script => script.id));
-    const granted = await hasAllUrlsPermission(chromeApi);
+    const allowed = await isUploadCaptureAllowed(chromeApi);
 
-    if (!granted) {
+    if (!allowed) {
         const ids = desired.map(script => script.id).filter(id => existingIds.has(id));
         if (ids.length > 0) {
             try {
@@ -119,7 +145,7 @@ export async function injectUploadCaptureIntoInspectedTab(chromeApi = globalThis
     if (!chromeApi?.scripting || !chromeApi?.permissions) return false;
     const tabId = chromeApi.devtools?.inspectedWindow?.tabId;
     if (typeof tabId !== 'number') return false;
-    if (!(await hasAllUrlsPermission(chromeApi))) return false;
+    if (!(await isUploadCaptureAllowed(chromeApi))) return false;
 
     const bridgeInjected = await executeOnTab(chromeApi, tabId, [UPLOAD_BRIDGE_SCRIPT_FILE]);
     const hookInjected = await executeOnTab(chromeApi, tabId, [UPLOAD_HOOK_SCRIPT_FILE], 'MAIN');
@@ -128,7 +154,7 @@ export async function injectUploadCaptureIntoInspectedTab(chromeApi = globalThis
 
 /**
  * Ensures future navigations are hooked and injects the capture scripts into
- * the currently inspected tab when the optional host permission is granted.
+ * the currently inspected tab when capture is allowed.
  */
 export async function activateUploadCapture(chromeApi = globalThis.chrome) {
     const registered = await ensureUploadCaptureScripts(chromeApi);

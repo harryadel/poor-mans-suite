@@ -1,6 +1,6 @@
 // Background service worker
 import { buildCapturedRequestRecord } from './js/network/background-capture.js';
-import { ensureUploadCaptureScripts } from './js/network/upload-capture-registration.js';
+import { ensureUploadCaptureScripts, UPLOAD_CAPTURE_SETTING_KEY } from './js/network/upload-capture-registration.js';
 
 const ports = new Set();
 const requestMap = new Map();
@@ -659,9 +659,20 @@ function setupListeners() {
 // Initial setup
 setupListeners();
 
-// Keep the page upload capture scripts gated by the optional host permission.
-ensureUploadCaptureScripts().catch(error => {
-    console.warn('Unable to initialize upload capture scripts:', error);
+// Keep the page upload capture scripts gated by the optional host permission
+// and the Settings switch. Runs are queued so quick changes apply in order.
+let uploadCaptureSync = Promise.resolve();
+function syncUploadCaptureScripts() {
+    uploadCaptureSync = uploadCaptureSync
+        .then(() => ensureUploadCaptureScripts())
+        .catch(error => {
+            console.warn('Unable to update upload capture scripts:', error);
+        });
+}
+syncUploadCaptureScripts();
+
+chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area === 'local' && changes[UPLOAD_CAPTURE_SETTING_KEY]) syncUploadCaptureScripts();
 });
 
 // Listen for permission changes
@@ -671,12 +682,12 @@ if (chrome.permissions) {
             setupListeners();
         }
         if (permissions.origins && permissions.origins.includes('<all_urls>')) {
-            ensureUploadCaptureScripts().catch(() => {});
+            syncUploadCaptureScripts();
         }
     });
     chrome.permissions.onRemoved?.addListener((permissions) => {
         if (permissions.origins && permissions.origins.includes('<all_urls>')) {
-            ensureUploadCaptureScripts().catch(() => {});
+            syncUploadCaptureScripts();
         }
     });
 }

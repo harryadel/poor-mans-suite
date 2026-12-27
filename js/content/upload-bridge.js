@@ -9,6 +9,9 @@
     const CHANNEL = 'poor-mans-suite-upload';
     const MAX_BASE64_TOTAL = 16 * 1024 * 1024;
     const MAX_PARTS = 50;
+    // Matches UPLOAD_CAPTURE_SETTING_KEY; content scripts cannot import modules.
+    const SETTING_KEY = 'upload_capture_enabled';
+    let enabled = true;
 
     function isPlainObject(value) {
         return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -43,11 +46,36 @@
         return true;
     }
 
+    // Pages that are already open keep these scripts, so follow the Settings
+    // switch here and tell the page hook to stop or resume reading files.
+    try {
+        chrome.storage?.onChanged.addListener((changes, area) => {
+            if (area !== 'local' || !changes[SETTING_KEY]) return;
+            enabled = changes[SETTING_KEY].newValue !== false;
+            window.postMessage({ channel: CHANNEL, type: 'set-enabled', enabled }, '*');
+        });
+    } catch {
+        // The extension may have been reloaded while the page was open.
+    }
+
     window.addEventListener('message', (event) => {
-        if (event.source !== window) return;
+        if (!enabled || event.source !== window) return;
         const data = event.data;
         if (!data || data.channel !== CHANNEL || data.type !== 'capture') return;
-        const capture = data.capture;
+        forwardCapture(data.capture);
+    });
+
+    // Form submissions arrive as an event because the page may unload next.
+    window.addEventListener(CHANNEL, (event) => {
+        if (!enabled || typeof event.detail !== 'string') return;
+        try {
+            forwardCapture(JSON.parse(event.detail));
+        } catch {
+            // Not a capture from the page hook.
+        }
+    });
+
+    function forwardCapture(capture) {
         if (!isValidCapture(capture)) return;
 
         try {
@@ -60,5 +88,5 @@
         } catch {
             // The extension may have been reloaded while the page was open.
         }
-    });
+    }
 })();

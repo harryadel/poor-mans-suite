@@ -385,7 +385,7 @@
                             </button>
                             <div class="divider-vertical"
                                 style="width: 1px; height: 20px; background: var(--border-color); margin: 0 4px;"></div>
-                            <button id="multi-tab-btn" class="icon-btn" title="Enable Multi-tab Capture">
+                            <button id="multi-tab-btn" class="icon-btn" title="Enable Multi-tab Capture (also captures uploaded files unless turned off in Settings)">
                                 <svg viewBox="0 0 24 24" width="14" height="14">
                                     <path
                                         d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
@@ -908,6 +908,13 @@
                         <p id="opencode-status" class="help-text" role="status"></p>
                     </div>
                     <p class="help-text">OpenCode runs locally, but request data may be sent to the cloud provider selected above. OpenCode tools are disabled for Poor Man's Suite sessions.</p>
+                </div>
+                <div class="form-group settings-section">
+                    <label class="settings-switch" for="upload-capture-enabled">
+                        <input type="checkbox" id="upload-capture-enabled" aria-describedby="upload-capture-help" checked>
+                        Capture uploaded files for replay
+                    </label>
+                    <p id="upload-capture-help" class="help-text">While Poor Man's Suite can access all sites, it reads the files you upload on any site, even with DevTools closed, so uploads replay with their original contents. Files stay in this browser's memory until you replay them. Changes apply immediately.</p>
                 </div>
             </div>
             <div class="modal-footer">

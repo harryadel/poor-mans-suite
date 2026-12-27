@@ -7,12 +7,15 @@ import {
     UPLOAD_HOOK_SCRIPT_ID,
     UPLOAD_HOOK_SCRIPT_FILE,
     ensureUploadCaptureScripts,
+    isUploadCaptureEnabled,
+    setUploadCaptureEnabled,
     injectUploadCaptureIntoInspectedTab,
     activateUploadCapture
 } from '../js/network/upload-capture-registration.js';
 
 function createChromeApi({
     granted = true,
+    stored = {},
     registered = [],
     inspectedTabId = 12,
     executeScript = vi.fn().mockResolvedValue([]),
@@ -22,6 +25,7 @@ function createChromeApi({
 } = {}) {
     return {
         runtime: {},
+        storage: { local: { get: vi.fn().mockResolvedValue(stored), set: vi.fn().mockResolvedValue(undefined) } },
         devtools: { inspectedWindow: { tabId: inspectedTabId } },
         permissions: {
             contains: vi.fn().mockResolvedValue(granted)
@@ -154,6 +158,35 @@ describe('upload capture script registration', () => {
         const noTab = createChromeApi({ inspectedTabId: null });
         await expect(injectUploadCaptureIntoInspectedTab(noTab)).resolves.toBe(false);
         expect(noTab.scripting.executeScript).not.toHaveBeenCalled();
+    });
+
+    it('unregisters scripts and does not inject while the Settings switch is off', async () => {
+        const registered = [{ id: UPLOAD_BRIDGE_SCRIPT_ID }, { id: UPLOAD_HOOK_SCRIPT_ID }];
+        const chromeApi = createChromeApi({ registered, stored: { upload_capture_enabled: false } });
+
+        await expect(activateUploadCapture(chromeApi)).resolves.toBe(false);
+
+        expect(chromeApi.scripting.unregisterContentScripts).toHaveBeenCalledTimes(1);
+        expect(chromeApi.scripting.executeScript).not.toHaveBeenCalled();
+    });
+
+    it('is on by default and off when the setting cannot be read', async () => {
+        const chromeApi = createChromeApi();
+        await expect(isUploadCaptureEnabled(chromeApi)).resolves.toBe(true);
+
+        chromeApi.storage.local.get.mockRejectedValue(new Error('unavailable'));
+        await expect(isUploadCaptureEnabled(chromeApi)).resolves.toBe(false);
+    });
+
+    it('saves the switch and injects the inspected tab only when turned on', async () => {
+        const chromeApi = createChromeApi();
+        await setUploadCaptureEnabled(false, chromeApi);
+        expect(chromeApi.storage.local.set).toHaveBeenLastCalledWith({ upload_capture_enabled: false });
+        expect(chromeApi.scripting.executeScript).not.toHaveBeenCalled();
+
+        await setUploadCaptureEnabled(true, chromeApi);
+        expect(chromeApi.storage.local.set).toHaveBeenLastCalledWith({ upload_capture_enabled: true });
+        expect(chromeApi.scripting.executeScript).toHaveBeenCalledTimes(2);
     });
 
     it('activates by registering future navigations and injecting the current tab', async () => {
