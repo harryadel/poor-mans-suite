@@ -40,6 +40,7 @@ Poor Man's Suite does not currently have a Chrome Web Store listing. Install it 
 ### Capture & Replay
 - No proxy setup; works directly in Chrome (no CA certs needed).
 - Capture every HTTP request and replay with modified method, headers, or body.
+- Replay file uploads with their original contents (requires the optional all-sites permission), or attach files by hand before sending.
 - Multi-tab capture (optional permission) with visual indicators 🌍 and deduplication.
 - Clear workspace quickly; export/import requests as JSON for sharing or later reuse.
 
@@ -246,8 +247,10 @@ OpenCode sessions are kept while their Poor Man's Suite request chat is active a
 
 ## Permissions & Privacy
 - **Required**: `storage` keeps OpenCode cleanup retries durable across service-worker and browser restarts.
+- **Required**: `scripting` runs the upload capture scripts. It gives no access to any site until you grant `<all_urls>`.
 - **Optional**: `webRequest` for multi-tab capture; `<all_urls>` for multi-tab capture, cross-origin replay, and approved loopback OpenCode access.
 - **Optional**: `https://api.openai.com/*` when you configure the direct OpenAI Codex provider.
+- **Upload capture**: While `<all_urls>` is granted, the extension reads the contents of files you upload on any site, even with DevTools closed, so file uploads can be replayed exactly. Files are held in memory only while the panel is open, never sent to us, and leave your browser only when you replay the request. Turn off multi-tab capture or remove site access to stop it. See [PRIVACY.md](PRIVACY.md#upload-capture).
 - **Data**: Stored locally; no tracking/analytics.  
 - **AI**: Your credentials stay local; request/response content is sent only to the provider you choose when you invoke AI features. When using OpenCode, the selected OpenCode model may be backed by a cloud provider.
 

@@ -252,6 +252,18 @@ describe('setupLayoutMode', () => {
         expect(body).not.toContain('data-layout="compact"');
     });
 
+    it('always draws a theme-coloured scrollbar in overflowing modals', () => {
+        const css = readFileSync('css/panel.css', 'utf8');
+        const ruleBody = selector => {
+            const start = css.indexOf(`${selector} {`);
+            expect(start).toBeGreaterThan(-1);
+            return css.slice(start, css.indexOf('}', start));
+        };
+        expect(ruleBody('\n.modal-body')).toContain('scrollbar-gutter: stable');
+        expect(ruleBody('.modal-body::-webkit-scrollbar')).toContain('width: 10px');
+        expect(ruleBody('.modal-body::-webkit-scrollbar-thumb')).toContain('var(--text-color)');
+    });
+
     it('switches tabs by click and keyboard and keeps hidden pane content', () => {
         start();
         resize({ width: 1400, height: 380 });
