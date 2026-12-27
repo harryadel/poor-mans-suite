@@ -1606,6 +1606,30 @@ body.theme-transitioning img {
     border-top: 1px solid var(--border-color);
 }
 
+.notice-dialog {
+    width: min(500px, 95vw);
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text-color);
+}
+
+.notice-dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.5);
+}
+
+.notice-dialog .modal-content {
+    width: auto;
+    margin: 0;
+}
+
+.notice-dialog p:not(.help-text) {
+    margin: 0 0 12px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.settings-switch,
 .form-group .settings-switch {
     display: flex;
     align-items: center;

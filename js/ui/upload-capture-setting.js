@@ -1,6 +1,6 @@
 // Settings switch for reading uploaded files from pages. Applies immediately,
 // independently of the AI settings' Save button.
-import { isUploadCaptureEnabled, setUploadCaptureEnabled } from '../network/upload-capture-registration.js';
+import { getUploadCaptureChoice, setUploadCaptureEnabled, UPLOAD_CAPTURE_SETTING_KEY } from '../network/upload-capture-registration.js';
 
 export async function setupUploadCaptureSetting(chromeApi = globalThis.chrome) {
     const checkbox = document.getElementById('upload-capture-enabled');
@@ -19,5 +19,12 @@ export async function setupUploadCaptureSetting(chromeApi = globalThis.chrome) {
         }
     });
 
-    checkbox.checked = await isUploadCaptureEnabled(chromeApi);
+    // Follow choices made in the notice or in another panel.
+    chromeApi.storage?.onChanged?.addListener((changes, area) => {
+        const change = area === 'local' && changes[UPLOAD_CAPTURE_SETTING_KEY];
+        if (change) checkbox.checked = change.newValue !== false;
+    });
+
+    // Shown as on before the user has chosen, because that is the default.
+    checkbox.checked = await getUploadCaptureChoice(chromeApi) !== false;
 }

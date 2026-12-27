@@ -2,7 +2,7 @@
 import { actions } from '../core/state.js';
 import { events, EVENT_NAMES } from '../core/events.js';
 import { recordRawCapture } from './raw-body-cache.js';
-import { activateUploadCapture } from './upload-capture-registration.js';
+import { requestAllSitesAccess } from './permissions.js';
 
 export function initMultiTabCapture() {
     const multiTabBtn = document.getElementById('multi-tab-btn');
@@ -179,14 +179,10 @@ export function initMultiTabCapture() {
                     });
                 } else {
                     // Enable: Request permissions
-                    chrome.permissions.request({
-                        permissions: ['webRequest'],
-                        origins: ['<all_urls>']
-                    }, (granted) => {
+                    requestAllSitesAccess(['webRequest']).then((granted) => {
                         if (granted) {
                             updateMultiTabIcon(true);
                             connectToBackground();
-                            activateUploadCapture().catch(() => {});
                         }
                     });
                 }

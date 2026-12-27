@@ -1,6 +1,6 @@
 // Registers and injects the page upload capture scripts. The scripts are only
-// active while the optional <all_urls> host permission is granted and the
-// upload capture switch in Settings is on (the default).
+// active while the optional <all_urls> host permission is granted and the user
+// has allowed upload capture in the one-time notice or in Settings.
 
 export const UPLOAD_BRIDGE_SCRIPT_ID = 'pms-upload-bridge';
 export const UPLOAD_HOOK_SCRIPT_ID = 'pms-upload-hook';
@@ -32,7 +32,7 @@ export function getUploadCaptureScripts() {
     ];
 }
 
-async function hasAllUrlsPermission(chromeApi) {
+export async function hasAllUrlsPermission(chromeApi) {
     try {
         return await chromeApi.permissions.contains({ origins: ['<all_urls>'] });
     } catch {
@@ -41,13 +41,14 @@ async function hasAllUrlsPermission(chromeApi) {
 }
 
 /**
- * Whether the user allows upload capture. On unless turned off; treated as off
- * when the setting cannot be read, so files are never read against a choice.
+ * The user's upload capture choice: true, false, or undefined before they have
+ * seen the notice. Treated as off when the setting cannot be read, so files are
+ * never read against a choice.
  */
-export async function isUploadCaptureEnabled(chromeApi = globalThis.chrome) {
+export async function getUploadCaptureChoice(chromeApi = globalThis.chrome) {
     try {
         const stored = await chromeApi.storage.local.get(UPLOAD_CAPTURE_SETTING_KEY);
-        return stored?.[UPLOAD_CAPTURE_SETTING_KEY] !== false;
+        return stored?.[UPLOAD_CAPTURE_SETTING_KEY];
     } catch {
         return false;
     }
@@ -60,7 +61,7 @@ export async function setUploadCaptureEnabled(enabled, chromeApi = globalThis.ch
 }
 
 async function isUploadCaptureAllowed(chromeApi) {
-    return await hasAllUrlsPermission(chromeApi) && await isUploadCaptureEnabled(chromeApi);
+    return await hasAllUrlsPermission(chromeApi) && await getUploadCaptureChoice(chromeApi) === true;
 }
 
 /**

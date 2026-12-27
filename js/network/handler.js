@@ -12,7 +12,7 @@ import { getCapturedBody, toWireRequestText } from '../core/utils/request-body.j
 import { getCapturedMultipartBody, toWireMultipartBody, listEmptyFileParts, getMultipartRequestParts } from '../core/utils/multipart-body.js';
 import { getMultipartFileAttachments, getMultipartFileAttachmentForPart, getMultipartAttachmentOwner } from './multipart-attachments.js';
 import { attachCapturedUploadToRequest } from './upload-captures.js';
-import { activateUploadCapture } from './upload-capture-registration.js';
+import { requestAllSitesAccess } from './permissions.js';
 import { prependMissingFilePartsWarning } from '../ui/multipart-file-warning.js';
 import { refreshMultipartAttachmentsBar } from '../ui/multipart-attachments-bar.js';
 import { generateHexView } from '../ui/hex-view.js'
@@ -217,19 +217,14 @@ export async function handleSendRequest(options = {}) {
                             <h3 style="margin-top: 0;">Permission Required</h3>
                             <p>To replay requests to any domain, Poor Man's Suite needs the <code>&lt;all_urls&gt;</code> permission.</p>
                             <p>This permission is optional and only requested when you use this feature.</p>
-                            <p>It also lets Poor Man's Suite read the files you upload on any site, even with DevTools closed, so uploads can be replayed. You can turn this off in Settings.</p>
                             <button id="grant-perm-btn" class="primary-btn" style="margin-top: 10px;">Grant Permission & Retry</button>
                         </div>
                     `;
                     elements.rawResponseDisplay.style.display = 'block';
 
                     document.getElementById('grant-perm-btn').addEventListener('click', () => {
-                        chrome.permissions.request({
-                            permissions: ['webRequest'],
-                            origins: ['<all_urls>']
-                        }, (granted) => {
+                        requestAllSitesAccess(['webRequest']).then((granted) => {
                             if (granted) {
-                                activateUploadCapture().catch(() => {});
                                 handleSendRequest();
                             } else {
                                 elements.rawResponseDisplay.innerHTML += '<p style="color: var(--error-color); margin-top: 10px;">Permission denied.</p>';
