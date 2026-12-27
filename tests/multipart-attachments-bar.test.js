@@ -99,6 +99,7 @@ describe('multipart attachments bar', () => {
         expect(row.querySelector('.multipart-attachment-name').textContent).toBe('shell.php');
         expect(row.querySelector('.multipart-attachment-status').textContent).toContain('Missing');
         expect(row.querySelector('.multipart-attachment-input').type).toBe('file');
+        expect(container.querySelector('.multipart-attachments-hint').textContent).toContain('missing file contents');
         expect(container.querySelector('.multipart-send-without-files').textContent).toBe('Send without files');
     });
 
@@ -133,6 +134,9 @@ describe('multipart attachments bar', () => {
         expect(getMultipartFileAttachments(owner)).toEqual([
             { index: 0, filename: 'shell.php', bytes: FILE_BYTES }
         ]);
+        const hint = container.querySelector('.multipart-attachments-hint').textContent;
+        expect(hint).toContain('will be sent');
+        expect(hint).not.toContain('missing');
         const row = container.querySelector('.multipart-attachment-row');
         expect(row.classList.contains('attached')).toBe(true);
         expect(row.dataset.attachmentSource).toBe('user');

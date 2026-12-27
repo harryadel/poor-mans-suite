@@ -87,7 +87,6 @@ export function renderMultipartAttachmentsBar(options = {}) {
 
     const hint = document.createElement('span');
     hint.className = 'multipart-attachments-hint';
-    hint.textContent = 'The captured request is missing file bytes. Choose the files to replay, or send without them.';
     header.appendChild(hint);
     container.appendChild(header);
 
@@ -166,6 +165,9 @@ export function renderMultipartAttachmentsBar(options = {}) {
         rows.appendChild(row);
     }
     container.appendChild(rows);
+    hint.textContent = result.missingParts.length > 0
+        ? 'The captured request is missing file contents. Choose the files to replay, or send without them.'
+        : 'These files will be sent with the request. Choose a file to replace one.';
 
     const actions = document.createElement('div');
     actions.className = 'multipart-attachments-actions';

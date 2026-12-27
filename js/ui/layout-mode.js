@@ -412,6 +412,37 @@ export function setupLayoutMode({ observe = defaultObserve, storage, headerFits 
         }
     }
 
+    // Badges, the Diff View toggle, and dragged dividers change how much fits
+    // without resizing the panel itself.
+    if (typeof MutationObserver === 'function') {
+        const contentObserver = new MutationObserver(() => refreshOverflow());
+        for (const { order } of headerStates) {
+            for (const item of order) {
+                if (item.matches('.header-badges')) {
+                    contentObserver.observe(item, { childList: true, characterData: true, subtree: true });
+                } else if (item.matches('.diff-toggle')) {
+                    contentObserver.observe(item, { attributes: true, attributeFilter: ['style'] });
+                }
+            }
+        }
+        paneObservers.push(contentObserver);
+    }
+    if (typeof ResizeObserver === 'function') {
+        const widths = new Map();
+        const widthObserver = new ResizeObserver(entries => {
+            let changed = false;
+            for (const { target } of entries) {
+                // Collapsing actions can change a header's height, so compare widths only.
+                if (widths.get(target) === target.clientWidth) continue;
+                widths.set(target, target.clientWidth);
+                changed = true;
+            }
+            if (changed) refreshOverflow();
+        });
+        for (const { header } of headerStates) widthObserver.observe(header);
+        paneObservers.push(widthObserver);
+    }
+
     // ----- Layout mode preference menu ---------------------------------------
     function refreshModeMenu() {
         if (!modeMenu) return;
