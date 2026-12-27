@@ -6,10 +6,12 @@ import { setupUploadCaptureSetting } from '../js/ui/upload-capture-setting.js';
 
 const panel = readFileSync('panel.html', 'utf8');
 
+const storageListeners = [];
+
 function createChromeApi(stored = {}) {
     return {
         permissions: { contains: vi.fn().mockResolvedValue(false) },
-        storage: { local: { get: vi.fn().mockResolvedValue(stored), set: vi.fn().mockResolvedValue(undefined) } }
+        storage: { onChanged: { addListener: listener => storageListeners.push(listener) }, local: { get: vi.fn().mockResolvedValue(stored), set: vi.fn().mockResolvedValue(undefined) } }
     };
 }
 
@@ -47,6 +49,12 @@ describe('upload capture setting', () => {
 
         await toggle(true);
         expect(chromeApi.storage.local.set).toHaveBeenCalledWith({ upload_capture_enabled: true });
+    });
+
+    it('follows a choice made elsewhere', async () => {
+        await setupUploadCaptureSetting(createChromeApi());
+        storageListeners.at(-1)({ upload_capture_enabled: { newValue: false } }, 'local');
+        expect(checkbox.checked).toBe(false);
     });
 
     it('reverts the switch when the choice cannot be saved', async () => {

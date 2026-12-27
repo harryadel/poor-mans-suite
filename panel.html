@@ -799,6 +799,28 @@
         </div>
     </div>
 
+    <!-- One-time notice before the first all-sites request -->
+    <dialog id="upload-capture-notice" class="notice-dialog" aria-labelledby="upload-capture-notice-title">
+        <form method="dialog" class="modal-content">
+            <div class="modal-header">
+                <h3 id="upload-capture-notice-title">Before you allow access to all sites</h3>
+            </div>
+            <div class="modal-body">
+                <p>With this access, Poor Man's Suite can also read the names and contents of files you upload on any site, in every tab, even with DevTools closed. This lets you replay uploads with their original contents.</p>
+                <p>Files stay in this browser's memory and leave it only when you replay the request. They are never sent to the developer.</p>
+                <label class="settings-switch" for="upload-capture-notice-enabled">
+                    <input type="checkbox" id="upload-capture-notice-enabled" checked>
+                    Capture uploaded files for replay
+                </label>
+                <p class="help-text">You can change this at any time in Settings.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" value="cancel" class="secondary-btn">Not now</button>
+                <button type="submit" value="continue" class="primary-btn" autofocus>Continue</button>
+            </div>
+        </form>
+    </dialog>
+
     <!-- Settings Modal -->
     <div id="settings-modal" class="modal">
         <div class="modal-content">

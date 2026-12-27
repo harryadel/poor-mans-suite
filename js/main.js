@@ -34,6 +34,7 @@ import { activateUploadCapture } from './network/upload-capture-registration.js'
 import { setupShortcutHints } from './ui/shortcut-hints.js';
 import { setupLayoutMode } from './ui/layout-mode.js';
 import { setupUploadCaptureSetting } from './ui/upload-capture-setting.js';
+import { showUploadCaptureNoticeForExistingAccess } from './ui/upload-capture-notice.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     // Initialize UI Elements
@@ -52,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.warn('Unable to activate upload capture:', error);
     });
     setupUploadCaptureSetting();
+    showUploadCaptureNoticeForExistingAccess();
     setupUploadCaptureListener(() => {
         const attached = attachCapturedUploadsToRequests(state.requests);
         if (attached > 0) refreshMultipartAttachmentsBar();

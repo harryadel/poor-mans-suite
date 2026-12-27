@@ -7,7 +7,7 @@ import {
     UPLOAD_HOOK_SCRIPT_ID,
     UPLOAD_HOOK_SCRIPT_FILE,
     ensureUploadCaptureScripts,
-    isUploadCaptureEnabled,
+    getUploadCaptureChoice,
     setUploadCaptureEnabled,
     injectUploadCaptureIntoInspectedTab,
     activateUploadCapture
@@ -15,7 +15,7 @@ import {
 
 function createChromeApi({
     granted = true,
-    stored = {},
+    stored = { upload_capture_enabled: true },
     registered = [],
     inspectedTabId = 12,
     executeScript = vi.fn().mockResolvedValue([]),
@@ -170,12 +170,19 @@ describe('upload capture script registration', () => {
         expect(chromeApi.scripting.executeScript).not.toHaveBeenCalled();
     });
 
-    it('is on by default and off when the setting cannot be read', async () => {
-        const chromeApi = createChromeApi();
-        await expect(isUploadCaptureEnabled(chromeApi)).resolves.toBe(true);
+    it('does not capture before the user has chosen', async () => {
+        const chromeApi = createChromeApi({ stored: {} });
+        await expect(activateUploadCapture(chromeApi)).resolves.toBe(false);
+        expect(chromeApi.scripting.registerContentScripts).not.toHaveBeenCalled();
+        expect(chromeApi.scripting.executeScript).not.toHaveBeenCalled();
+    });
+
+    it('has no choice at first and counts as off when the setting cannot be read', async () => {
+        const chromeApi = createChromeApi({ stored: {} });
+        await expect(getUploadCaptureChoice(chromeApi)).resolves.toBeUndefined();
 
         chromeApi.storage.local.get.mockRejectedValue(new Error('unavailable'));
-        await expect(isUploadCaptureEnabled(chromeApi)).resolves.toBe(false);
+        await expect(getUploadCaptureChoice(chromeApi)).resolves.toBe(false);
     });
 
     it('saves the switch and injects the inspected tab only when turned on', async () => {

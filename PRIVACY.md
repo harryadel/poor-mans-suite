@@ -30,7 +30,7 @@ The following data is stored locally on your device:
 
 Chrome does not give extensions the contents of uploaded files, so Poor Man's Suite reads them from the page in order to replay a file upload exactly.
 
-- **When it is active**: Only while you have granted access to all sites (`<all_urls>`), which the extension requests for multi-tab capture, Bulk Replay, and replaying requests to other sites. Upload capture is on by default once you grant that access, and you can turn it off separately in Settings.
+- **When it is active**: Only while you have granted access to all sites (`<all_urls>`), which the extension requests for multi-tab capture, Bulk Replay, and replaying requests to other sites. Before the first request, the panel explains upload capture and lets you turn it off. Nothing is read until you continue past that notice or turn capture on in Settings.
 - **Where it runs**: On every website you visit, in all tabs and frames, including while DevTools is closed.
 - **What it reads**: The names and contents of files sent through page uploads, together with the destination URL, method, form field name, and time. Uploads over 10 MB or 50 files are skipped.
 - **Where it goes**: To the open Poor Man's Suite panel, which holds it in memory until you close DevTools at the latest. If no panel is open, it is discarded. It is never written to disk by the extension or sent to us.

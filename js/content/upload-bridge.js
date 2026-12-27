@@ -51,7 +51,7 @@
     try {
         chrome.storage?.onChanged.addListener((changes, area) => {
             if (area !== 'local' || !changes[SETTING_KEY]) return;
-            enabled = changes[SETTING_KEY].newValue !== false;
+            enabled = changes[SETTING_KEY].newValue === true;
             window.postMessage({ channel: CHANNEL, type: 'set-enabled', enabled }, '*');
         });
     } catch {
