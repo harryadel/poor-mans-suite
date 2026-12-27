@@ -403,6 +403,24 @@ describe('setupLayoutMode', () => {
         expect(requestActions.contains(document.getElementById('send-btn'))).toBe(true);
         expect(document.getElementById('send-btn').closest('.header-overflow-menu')).toBeNull();
     });
+
+    it('collapses response actions when badges appear, without a panel resize', async () => {
+        const status = document.getElementById('res-status');
+        fits = vi.fn(header => !header.contains(status) || !status.textContent
+            || header.querySelector('.header-overflow-menu').children.length >= 1);
+        start();
+        const menu = document.querySelector('.response-pane .header-overflow-menu');
+        expect(menu.children.length).toBe(0);
+
+        status.textContent = '409 Conflict';
+        await tick();
+        expect(menu.children.length).toBe(1);
+        expect(status.closest('.header-overflow-menu')).toBeNull();
+
+        status.textContent = '';
+        await tick();
+        expect(menu.children.length).toBe(0);
+    });
 });
 
 describe('panel markup', () => {
