@@ -1,3 +1,5 @@
+import { activateUploadCapture } from './upload-capture-registration.js';
+
 const ALL_URLS_PERMISSION = {
     origins: ['<all_urls>']
 };
@@ -18,6 +20,9 @@ export function requestReplayPermission() {
                 return;
             }
 
+            if (granted) {
+                activateUploadCapture().catch(() => {});
+            }
             resolve(granted);
         });
     });

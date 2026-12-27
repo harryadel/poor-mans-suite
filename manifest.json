@@ -4,7 +4,8 @@
     "version": "1.0.0",
     "description": "Poor Man's Suite captures, modifies, and replays HTTP requests in Chrome DevTools with optional AI-powered security analysis.",
     "permissions": [
-        "storage"
+        "storage",
+        "scripting"
     ],
     "optional_permissions": [
         "webRequest"
@@ -23,7 +24,8 @@
     },
     "devtools_page": "devtools.html",
     "background": {
-        "service_worker": "background.js"
+        "service_worker": "background.js",
+        "type": "module"
     },
     "web_accessible_resources": [
         {

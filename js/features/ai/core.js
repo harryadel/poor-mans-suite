@@ -3,8 +3,32 @@
 import { streamFromOpenCode } from './opencode.js';
 import { streamFromOpenAI } from './openai.js';
 
+export const AI_PROVIDERS = Object.freeze([
+    { id: 'anthropic', label: 'Anthropic (Claude)' },
+    { id: 'gemini', label: 'Google Gemini' },
+    { id: 'openai', label: 'OpenAI (Codex)' },
+    { id: 'local', label: 'Local Model (Ollama)' },
+    { id: 'opencode', label: 'OpenCode' }
+]);
+
+export const AI_SETTINGS_CHANGED_EVENT = 'ai:settings-changed';
+
+const MODEL_STORAGE_KEYS = Object.freeze({
+    anthropic: 'anthropic_model',
+    gemini: 'gemini_model',
+    openai: 'openai_model',
+    local: 'local_model',
+    opencode: 'opencode_model'
+});
+
 export function getAISettings() {
-    const provider = localStorage.getItem('ai_provider') || 'anthropic';
+    return getProviderSettings(localStorage.getItem('ai_provider') || 'anthropic');
+}
+
+/**
+ * Read the saved settings for one provider without changing the active provider.
+ */
+export function getProviderSettings(provider) {
 
     if (provider === 'gemini') {
         return {
@@ -47,6 +71,25 @@ export function getAISettings() {
         apiKey: localStorage.getItem('anthropic_api_key') || '',
         model: localStorage.getItem('anthropic_model') || 'claude-sonnet-4-5-20250929'
     };
+}
+
+/**
+ * True when the provider has everything the chat needs to send a turn.
+ */
+export function isProviderConfigured(settings) {
+    if (!settings?.apiKey) return false;
+    if (['local', 'opencode'].includes(settings.provider)) return Boolean(settings.model);
+    return true;
+}
+
+/**
+ * Make a provider active and remember its model. Credentials are left untouched.
+ */
+export function selectAIModel(provider, model) {
+    const key = MODEL_STORAGE_KEYS[provider];
+    if (!key) throw new Error(`Unknown AI provider: ${provider}`);
+    localStorage.setItem('ai_provider', provider);
+    if (typeof model === 'string') localStorage.setItem(key, model);
 }
 
 /**

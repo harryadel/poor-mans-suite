@@ -4,6 +4,7 @@ import { getHostname, highlightHTTP } from '../core/utils/network.js';
 import { events, EVENT_NAMES } from '../core/events.js';
 import { selectRequest, switchRequestView, switchResponseView, toggleLayout, initPreviewControls, updatePreview } from './request-editor.js';
 import { generateHexView } from './hex-view.js';
+import { escapeHtml } from '../core/utils/dom.js';
 import { generateJsonView } from './json-view.js';
 
 // DOM Elements (initialized in initUI)
@@ -14,6 +15,7 @@ export function initUI() {
     elements.searchBar = document.getElementById('search-bar');
     elements.regexToggle = document.getElementById('regex-toggle');
     elements.rawRequestInput = document.getElementById('raw-request-input');
+    elements.multipartAttachmentsBar = document.getElementById('multipart-attachments-bar');
     elements.useHttpsCheckbox = document.getElementById('use-https');
     elements.sendBtn = document.getElementById('send-btn');
     elements.rawResponseDisplay = document.getElementById('raw-response-display');
@@ -270,8 +272,7 @@ function setupEventListeners() {
     // Update request content
     events.on(EVENT_NAMES.UI_UPDATE_REQUEST_CONTENT, ({ text, highlighted }) => {
         if (elements.rawRequestInput) {
-            elements.rawRequestInput.innerText = text;
-            elements.rawRequestInput.innerHTML = highlighted;
+            elements.rawRequestInput.innerHTML = highlighted || escapeHtml(text || '');
         }
     });
 

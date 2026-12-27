@@ -1,22 +1,39 @@
 // Request Editor Module - Request/response editing and view switching
+import { SPLIT_RATIO_KEY, writeStoredNumber } from './layout-mode.js';
 import { escapeHtml } from '../core/utils/dom.js';
 import { state, actions } from '../core/state.js';
 import { highlightHTTP } from '../core/utils/network.js';
+import { formatJsonBody } from '../core/utils/request-body.js';
 import { generateHexView } from './hex-view.js';
 import { generateJsonView } from './json-view.js';
 import { events, EVENT_NAMES } from '../core/events.js';
 import { getStatusClass, formatRawResponse } from '../network/response-parser.js';
 import { elements } from './main-ui.js';
+import { applyTransformToTextarea } from './selection-transforms.js';
+import { shortcuts, TRANSFORM_SHORTCUTS } from './keymap.js';
+import {
+    activateRepeaterContext,
+    deriveTargetUrl,
+    getActiveRepeaterContext,
+    isRepeaterSourceValid
+} from '../features/repeater-context.js';
 
-// Store editor content per request to preserve modifications
-let editorContentByRequest = new Map(); // Map<requestIndex, { content: string, undoStack: string[], redoStack: string[], response?: {...} }>
-let lastSelectedRequestIndex = -1; // Track last selected request to save state
+// Key editor state by request identity so removals and index shifts cannot restore
+// another request's content or response.
+const editorContentByRequest = new WeakMap();
+let lastSelectedRequest = null;
 
 /**
  * Save current editor state for the given request index (including response)
  */
 export function saveEditorState(requestIndex) {
     if (requestIndex === -1 || !elements.rawRequestInput) return;
+
+    const ownerRequest = state.requests[requestIndex];
+    if (!ownerRequest) return;
+
+    const activeContext = getActiveRepeaterContext();
+    if (activeContext && activeContext.ownerRequest !== ownerRequest) return;
     
     const currentContent = elements.rawRequestInput.innerText || elements.rawRequestInput.textContent || '';
     
@@ -36,23 +53,29 @@ export function saveEditorState(requestIndex) {
     const savedState = {
         content: currentContent,
         undoStack: undoStack,
-        redoStack: [...state.redoStack]
+        redoStack: [...state.redoStack],
+        useHttps: elements.useHttpsCheckbox?.checked
     };
     
-    // Also save response if available
-    if (state.currentResponse || (elements.resStatus && elements.resStatus.textContent)) {
+    const responseBelongsToRequest = activeContext?.ownerRequest === ownerRequest;
+
+    // Keep the exact raw response separate from whichever highlighted or diff view is rendered.
+    if (responseBelongsToRequest && state.currentResponse !== null && state.currentResponse !== undefined) {
         savedState.response = {
-            content: state.currentResponse || '',
+            content: state.currentResponse,
             status: elements.resStatus ? elements.resStatus.textContent : '',
             statusClass: elements.resStatus ? elements.resStatus.className : 'status-badge',
             time: elements.resTime ? elements.resTime.textContent : '',
             size: elements.resSize ? elements.resSize.textContent : '',
-            baseline: state.regularRequestBaseline || null
+            baseline: state.regularRequestBaseline || null,
+            sourceId: activeContext?.sourceId,
+            sourceKind: activeContext?.kind,
+            sourceLabel: activeContext?.label
         };
     }
     
     // Save state even if content is empty (to preserve response)
-    editorContentByRequest.set(requestIndex, savedState);
+    editorContentByRequest.set(ownerRequest, savedState);
 }
 
 /**
@@ -87,16 +110,9 @@ function getOriginalRequestContent(requestIndex) {
         .map(h => `${h.name}: ${h.value}`)
         .join('\n');
 
-    // Body
+    // Body: indented for reading, never re-serialized (see request-body.js)
     if (request.request.postData && request.request.postData.text) {
-        let bodyText = request.request.postData.text;
-        try {
-            const jsonBody = JSON.parse(bodyText);
-            bodyText = JSON.stringify(jsonBody, null, 2);
-        } catch (e) {
-            // Not JSON or invalid JSON, use as-is
-        }
-        rawText += '\n\n' + bodyText;
+        rawText += '\n\n' + formatJsonBody(request.request.postData.text);
     }
     
     return rawText;
@@ -107,11 +123,12 @@ function getOriginalRequestContent(requestIndex) {
  * @returns {string|null} The restored content, or null if no saved state
  */
 function restoreEditorState(requestIndex) {
-    if (requestIndex === -1 || !editorContentByRequest.has(requestIndex)) {
+    const ownerRequest = state.requests[requestIndex];
+    if (requestIndex === -1 || !ownerRequest || !editorContentByRequest.has(ownerRequest)) {
         return null;
     }
     
-    const savedState = editorContentByRequest.get(requestIndex);
+    const savedState = editorContentByRequest.get(ownerRequest);
     if (savedState) {
         // Get original request content to ensure it's the first item in undo stack
         const originalContent = getOriginalRequestContent(requestIndex);
@@ -138,9 +155,12 @@ function restoreEditorState(requestIndex) {
             state.redoStack = [];
         }
         
-        // Restore response if available
-        if (savedState.response) {
-            state.currentResponse = savedState.response.content || '';
+        const responseSourceIsValid = !savedState.response?.sourceId ||
+            isRepeaterSourceValid(savedState.response.sourceId, state.requests[requestIndex]);
+
+        // Invalidated Bulk Replay results must not be resurrected from editor state.
+        if (savedState.response && responseSourceIsValid) {
+            state.currentResponse = savedState.response.content;
             state.regularRequestBaseline = savedState.response.baseline || null;
             
             // Emit event to update response UI (this will update all response views)
@@ -149,7 +169,18 @@ function restoreEditorState(requestIndex) {
                 statusClass: savedState.response.statusClass || 'status-badge',
                 time: savedState.response.time || '',
                 size: savedState.response.size || '',
-                content: savedState.response.content || ''
+                content: savedState.response.content
+            });
+        } else {
+            delete savedState.response;
+            state.currentResponse = null;
+            state.regularRequestBaseline = null;
+            events.emit(EVENT_NAMES.UI_UPDATE_RESPONSE_VIEW, {
+                status: '',
+                statusClass: 'status-badge',
+                time: '',
+                size: '',
+                content: ''
             });
         }
         
@@ -166,11 +197,6 @@ export function selectRequest(index) {
         return;
     }
     
-    // Save current editor state before switching (if we had a previous selection)
-    if (lastSelectedRequestIndex !== -1 && lastSelectedRequestIndex !== index && elements.rawRequestInput) {
-        saveEditorState(lastSelectedRequestIndex);
-    }
-    
     let request = state.requests[index];
     if (!request || !request.request) {
         // Try to find the request by matching URL or other identifier
@@ -178,15 +204,24 @@ export function selectRequest(index) {
         // If we can't find it, just return
         return;
     }
+
+    // A Bulk Replay result can own the visible panes even when the sidebar points
+    // at another request. Save only the actual visible owner before switching.
+    const visibleOwner = getActiveRepeaterContext()?.ownerRequest || lastSelectedRequest;
+    if (visibleOwner && visibleOwner !== request && elements.rawRequestInput) {
+        const visibleOwnerIndex = state.requests.indexOf(visibleOwner);
+        if (visibleOwnerIndex !== -1) saveEditorState(visibleOwnerIndex);
+    }
     
     // Use action to select request (automatically emits events)
     actions.request.select(request, index);
     
     // Update tracked index
-    lastSelectedRequestIndex = index;
+    lastSelectedRequest = request;
 
     // Try to restore saved editor state, otherwise reconstruct from original
     let rawText = restoreEditorState(index);
+    const savedState = editorContentByRequest.get(request);
     let useHttps = false;
     
     if (!rawText) {
@@ -211,16 +246,9 @@ export function selectRequest(index) {
             .map(h => `${h.name}: ${h.value}`)
             .join('\n');
 
-        // Body
+        // Body: indented for reading, never re-serialized (see request-body.js)
         if (state.selectedRequest.request.postData && state.selectedRequest.request.postData.text) {
-            let bodyText = state.selectedRequest.request.postData.text;
-            try {
-                const jsonBody = JSON.parse(bodyText);
-                bodyText = JSON.stringify(jsonBody, null, 2);
-            } catch (e) {
-                // Not JSON or invalid JSON, use as-is
-            }
-            rawText += '\n\n' + bodyText;
+            rawText += '\n\n' + formatJsonBody(state.selectedRequest.request.postData.text);
         }
 
         useHttps = urlObj.protocol === 'https:';
@@ -235,9 +263,11 @@ export function selectRequest(index) {
         state.undoStack = [rawText];
         state.redoStack = [];
     } else {
-        // Restored from saved state - determine useHttps from URL
+        // Restore the exact scheme toggle used with the edited/resend state.
         const urlObj = new URL(state.selectedRequest.request.url);
-        useHttps = urlObj.protocol === 'https:';
+        useHttps = typeof savedState.useHttps === 'boolean'
+            ? savedState.useHttps
+            : urlObj.protocol === 'https:';
         
         // History and undo/redo stacks were already restored by restoreEditorState
         // But we need to ensure history is initialized if it wasn't saved
@@ -249,7 +279,6 @@ export function selectRequest(index) {
     }
 
     // Reset baseline for regular requests (only if not restoring from saved state)
-    const savedState = editorContentByRequest.get(index);
     if (!savedState || !savedState.response) {
         state.regularRequestBaseline = null;
     }
@@ -268,7 +297,7 @@ export function selectRequest(index) {
     // If we have captured response data, show it immediately (only if not restoring from saved state)
     // Note: restoreEditorState already handles response restoration, so we only show original captured response
     // if there's no saved response state
-    const hasSavedResponse = savedState && savedState.response && savedState.response.content;
+    const hasSavedResponse = Boolean(savedState?.response);
     if (!hasSavedResponse && state.selectedRequest.responseBody !== undefined) {
         const status = state.selectedRequest.responseStatus || '';
         const statusText = state.selectedRequest.responseStatusText || '';
@@ -303,7 +332,26 @@ export function selectRequest(index) {
         if (elements.resViewPreview && elements.resViewPreview.style.display !== 'none' && elements.resViewPreview.classList.contains('active')) {
             updatePreview(rawResponse);
         }
+    } else if (!hasSavedResponse) {
+        state.currentResponse = null;
+        state.regularRequestBaseline = null;
+        events.emit(EVENT_NAMES.UI_UPDATE_RESPONSE_VIEW, {
+            status: '',
+            statusClass: 'status-badge',
+            time: '',
+            size: '',
+            content: ''
+        });
     }
+
+    const restoredSource = savedState?.response;
+    activateRepeaterContext({
+        ownerRequest: state.selectedRequest,
+        sourceId: restoredSource?.sourceId,
+        kind: restoredSource?.sourceKind || 'captured',
+        label: restoredSource?.sourceLabel || `Captured request #${index + 1}`,
+        responseText: state.currentResponse
+    });
 }
 
 export function toggleLayout(save = true) {
@@ -333,6 +381,7 @@ export function toggleLayout(save = true) {
 
     if (save) {
         localStorage.setItem('poor_mans_suite_layout_preference', isVertical ? 'vertical' : 'horizontal');
+        writeStoredNumber(SPLIT_RATIO_KEY, null);
     }
 }
 
@@ -351,21 +400,27 @@ export function setupRawRequestEditor(rawRequestInput, sendBtn) {
     // Sync textarea to main input
     rawReqTextarea.addEventListener('input', () => {
         if (rawRequestInput) {
-            rawRequestInput.innerText = rawReqTextarea.value;
+            // One text node keeps every keystroke cheap and keeps line breaks readable
+            // while the Pretty view is hidden; it is re-highlighted on the way back.
+            rawRequestInput.textContent = rawReqTextarea.value;
         }
     });
 
-    // Hotkey: Ctrl/Cmd + Enter in raw textarea → Send request
-    rawReqTextarea.addEventListener('keydown', (e) => {
-        const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
-        const modKey = isMac ? e.metaKey : e.ctrlKey;
-        if (modKey && e.key === 'Enter') {
-            e.preventDefault();
-            if (sendBtn) {
-                sendBtn.click();
-            }
+    shortcuts.register('editor.send', {
+        target: rawReqTextarea,
+        run: () => {
+            if (sendBtn) sendBtn.click();
         }
     });
+
+    // Selection transforms (Ctrl/Cmd+U and the Ctrl/Cmd+E menu). Each fires `input`,
+    // which syncs the Pretty view through the listener above.
+    for (const [id, action] of Object.entries(TRANSFORM_SHORTCUTS)) {
+        shortcuts.register(id, {
+            target: rawReqTextarea,
+            run: () => { applyTransformToTextarea(rawReqTextarea, action); }
+        });
+    }
 }
 
 /**
@@ -398,6 +453,13 @@ export function switchRequestView(view) {
         'hex': elements.reqViewHex || document.getElementById('req-view-hex')
     };
     
+    // Read the content before any view is hidden: a hidden editor reports its
+    // text without line breaks, and the Raw textarea is authoritative while shown.
+    const rawInput = elements.rawRequestInput || document.getElementById('raw-request-input');
+    const rawTextarea = elements.rawRequestTextarea || document.getElementById('raw-request-textarea');
+    const rawViewActive = viewElements.raw?.classList.contains('active');
+    let content = rawViewActive && rawTextarea ? rawTextarea.value : (rawInput ? rawInput.innerText : '');
+
     ['pretty', 'raw', 'hex'].forEach(v => {
         const el = viewElements[v];
         if (el) {
@@ -406,31 +468,18 @@ export function switchRequestView(view) {
         }
     });
 
-    // Sync Content - emit event to get current content
-    let content = '';
-    events.emit('ui:get-request-content', (text) => {
-        content = text;
-    });
-    
-    // Fallback: try to get from elements object or DOM directly
-    const rawInput = elements.rawRequestInput || document.getElementById('raw-request-input');
-    if (rawInput) {
-        content = rawInput.innerText;
-    }
-
     if (view === 'raw') {
-        const textarea = elements.rawRequestTextarea || document.getElementById('raw-request-textarea');
-        if (textarea) textarea.value = content;
+        if (rawTextarea) rawTextarea.value = content;
     } else if (view === 'hex') {
         const hexDisplay = elements.reqHexDisplay || document.getElementById('req-hex-display');
         if (hexDisplay) hexDisplay.textContent = generateHexView(content);
     } else if (view === 'pretty') {
-        // Ensure pretty view is up to date if coming from raw
-        const textarea = elements.rawRequestTextarea || document.getElementById('raw-request-textarea');
-        if (textarea && textarea.value !== content) {
+        // Coming from Raw, the editor holds plain text from the keystroke sync, so
+        // re-highlight it; otherwise only refresh when the sources drifted apart.
+        if (rawTextarea && (rawViewActive || rawTextarea.value !== content)) {
             events.emit('ui:update-request-content', {
-                text: textarea.value,
-                highlighted: highlightHTTP(textarea.value)
+                text: rawTextarea.value,
+                highlighted: highlightHTTP(rawTextarea.value)
             });
         }
     }
@@ -494,6 +543,48 @@ function extractBody(rawHttp) {
     return '';
 }
 
+// Anything that may precede a doctype without switching the document to quirks mode.
+const DOCTYPE_PREFIX = /^(?:\s|<!--[\s\S]*?-->|<\?[\s\S]*?>)*<!doctype[^>]*>/i;
+
+/**
+ * Makes a previewed page resolve its relative URLs against the site it came from.
+ * A srcdoc document otherwise inherits the panel's own URL as its base, so the
+ * page's images, stylesheets, fonts and links would point into the extension.
+ * @param {string} html - Response body to preview
+ * @param {string} documentUrl - URL the response was requested from
+ * @returns {string} The same markup with a leading <base> element
+ */
+export function addPreviewBase(html, documentUrl) {
+    let baseHref = documentUrl;
+
+    // Only the first <base href> in a document counts, and ours goes first, so a
+    // base the page declares itself has to be folded into the one we insert.
+    const ownBase = new DOMParser().parseFromString(html, 'text/html').querySelector('base[href]');
+    if (ownBase) {
+        try {
+            const resolved = new URL(ownBase.getAttribute('href'), documentUrl);
+            if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+                baseHref = resolved.href;
+            }
+        } catch {
+            // An unparseable base is ignored by browsers too; keep the document URL.
+        }
+    }
+
+    const baseTag = `<base href="${baseHref.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`;
+    const insertAt = html.match(DOCTYPE_PREFIX)?.[0].length ?? 0;
+    return html.slice(0, insertAt) + baseTag + html.slice(insertAt);
+}
+
+// The response on screen belongs to the request in the editor, so that request's
+// URL is the address the previewed page would have in a browser tab.
+function getPreviewDocumentUrl() {
+    const input = elements.rawRequestInput || document.getElementById('raw-request-input');
+    const useHttpsCheckbox = elements.useHttpsCheckbox || document.getElementById('use-https');
+    const requestText = input?.innerText ?? input?.textContent ?? '';
+    return deriveTargetUrl(requestText, Boolean(useHttpsCheckbox?.checked));
+}
+
 // Update preview iframe with response body
 export function updatePreview(rawResponse) {
     const iframe = elements.responsePreviewIframe || document.getElementById('response-preview-iframe');
@@ -533,7 +624,18 @@ export function updatePreview(rawResponse) {
     }
 
     // Set the HTML content using srcdoc
-    iframe.srcdoc = htmlBody;
+    const documentUrl = getPreviewDocumentUrl();
+    iframe.srcdoc = documentUrl ? addPreviewBase(htmlBody, documentUrl) : htmlBody;
+}
+
+/**
+ * Re-renders the Preview tab from the current response when that tab is showing.
+ */
+export function refreshActivePreview() {
+    const previewView = elements.resViewPreview || document.getElementById('res-view-preview');
+    if (previewView && previewView.style.display !== 'none' && previewView.classList.contains('active')) {
+        updatePreview(state.currentResponse || '');
+    }
 }
 
 // Setup checkbox listener for preview

@@ -28,6 +28,11 @@ import { setupFilters } from './ui/filters.js';
 import { setupSidebar } from './ui/sidebar.js';
 import { setupViewTabs } from './ui/view-tabs.js';
 import { setupRawRequestEditor, initLayoutToggle, initPreviewControls } from './ui/request-editor.js';
+import { initMultipartAttachmentsBar, refreshMultipartAttachmentsBar } from './ui/multipart-attachments-bar.js';
+import { attachCapturedUploadToRequest, attachCapturedUploadsToRequests, setupUploadCaptureListener } from './network/upload-captures.js';
+import { activateUploadCapture } from './network/upload-capture-registration.js';
+import { setupShortcutHints } from './ui/shortcut-hints.js';
+import { setupLayoutMode } from './ui/layout-mode.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     // Initialize UI Elements
@@ -42,8 +47,15 @@ document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     initMultiTabCapture();
     initExtractorUI();
-    setupBulkReplay();
-    const llmChat = setupLLMChat(elements);
+    activateUploadCapture().catch(error => {
+        console.warn('Unable to activate upload capture:', error);
+    });
+    setupUploadCaptureListener(() => {
+        const attached = attachCapturedUploadsToRequests(state.requests);
+        if (attached > 0) refreshMultipartAttachmentsBar();
+    });
+    const bulkReplay = setupBulkReplay();
+    const llmChat = setupLLMChat(elements, { bulkReplay });
     setupAIFeatures(elements, llmChat);
     initSearch();
 
@@ -79,6 +91,7 @@ document.addEventListener('DOMContentLoaded', () => {
             request.starred = true;
         }
 
+        attachCapturedUploadToRequest(request);
         // Use action to add request (automatically emits events)
         const index = actions.request.add(request);
     };
@@ -113,7 +126,13 @@ document.addEventListener('DOMContentLoaded', () => {
     setupViewTabs();
     initPreviewControls();
     setupRawRequestEditor(elements.rawRequestInput, elements.sendBtn);
+    initMultipartAttachmentsBar();
+    events.on('multipart:send-without-files', () => {
+        handleSendRequest({ allowMissingFiles: true });
+    });
+    setupShortcutHints();
     initLayoutToggle(elements.layoutToggleBtn);
+    setupLayoutMode();
 
     // Send Request
     if (elements.sendBtn) {

@@ -63,10 +63,139 @@ Custom-Header: value`;
     // Forbidden headers should be filtered out
     expect(result.filteredHeaders).not.toHaveProperty('Connection');
     expect(result.filteredHeaders).not.toHaveProperty('Content-Length');
-    expect(result.filteredHeaders).not.toHaveProperty('Origin');
     // Custom header should be kept
     expect(result.filteredHeaders).toHaveProperty('Custom-Header');
     expect(result.filteredHeaders['Custom-Header']).toBe('value');
+  });
+
+  it('should send the Origin header written in the request', () => {
+    const rawContent = `POST /api/orders HTTP/1.1
+Host: shop.test
+Origin: https://shop.test
+Referer: https://shop.test/cart
+Content-Type: application/json
+
+{"sku":1}`;
+
+    const result = parseRequest(rawContent, true);
+
+    // Chrome honors Origin for an extension with host access; without it a
+    // replayed POST carries the extension's origin and origin checks reject it.
+    expect(result.options.headers['Origin']).toBe('https://shop.test');
+    expect(result.options.headers).not.toHaveProperty('Referer');
+  });
+
+  it('should send an edited Origin header whatever its case', () => {
+    const rawContent = `POST /api/orders HTTP/1.1
+host: shop.test
+origin: https://evil.test
+
+{}`;
+
+    const result = parseRequest(rawContent, true);
+
+    expect(result.options.headers['origin']).toBe('https://evil.test');
+  });
+
+  it('should not add an Origin header to a request without one', () => {
+    const rawContent = `POST /api/orders HTTP/1.1
+Host: shop.test
+
+{}`;
+
+    const result = parseRequest(rawContent, true);
+
+    expect(Object.keys(result.options.headers).map(name => name.toLowerCase())).not.toContain('origin');
+  });
+
+  it('should restore CRLF line endings in a multipart body sent with bare newlines', () => {
+    // Simulates what the request editor's contenteditable element actually
+    // produces: every \r\n collapsed to \n, including inside the body.
+    const rawContent = [
+      'POST /my-account/avatar HTTP/1.1',
+      'Host: example.com',
+      'Content-Type: multipart/form-data; boundary=----X',
+      '',
+      '------X',
+      'Content-Disposition: form-data; name="user"',
+      '',
+      'wiener',
+      '------X',
+      'Content-Disposition: form-data; name="csrf"',
+      '',
+      'abc123',
+      '------X--'
+    ].join('\n');
+
+    const result = parseRequest(rawContent, false);
+
+    // A strict multipart parser only recognizes a part delimiter when it is
+    // preceded by \r\n, so every boundary and header/body separator must be
+    // restored before the request is sent.
+    expect(result.options.body).toBe([
+      '------X',
+      'Content-Disposition: form-data; name="user"',
+      '',
+      'wiener',
+      '------X',
+      'Content-Disposition: form-data; name="csrf"',
+      '',
+      'abc123',
+      '------X--'
+    ].join('\r\n'));
+  });
+
+  it('should normalize mixed line endings in a multipart body to CRLF', () => {
+    const rawContent = 'POST /upload HTTP/1.1\n' +
+      'Host: example.com\n' +
+      'Content-Type: multipart/form-data; boundary=X\n' +
+      '\n' +
+      '--X\r\n' +           // already CRLF
+      'Content-Disposition: form-data; name="a"\n' +  // bare LF
+      '\n' +
+      '1\r\n' +
+      '--X--';
+
+    const result = parseRequest(rawContent, false);
+
+    expect(result.options.body).toBe(
+      '--X\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n--X--'
+    );
+  });
+
+  it('should send a raw-captured multipart body as literal bytes, without restoring CRLF over it', () => {
+    // A lone 0x0A inside the "file content" that is not a line ending at all -
+    // the CRLF-restore regex must not touch it, and it must survive as 0x0A,
+    // not be re-encoded as UTF-8 (which would turn 0x80+ bytes into multiple bytes).
+    const fileBytes = '\xff\xd8\x0a\x80PHPBYTES';
+    const body = '------X\r\n' +
+      'Content-Disposition: form-data; name="avatar"; filename="shell.php"\r\n' +
+      'Content-Type: application/octet-stream\r\n\r\n' +
+      fileBytes + '\r\n' +
+      '------X--';
+    const rawContent =
+      'POST /upload HTTP/1.1\nHost: example.com\nContent-Type: multipart/form-data; boundary=----X\n\n' +
+      body;
+
+    const result = parseRequest(rawContent, false, { rawMultipartBody: true });
+
+    expect(result.options.body).toBeInstanceOf(Uint8Array);
+    const decoded = Array.from(result.options.body).map(byte => String.fromCharCode(byte)).join('');
+    expect(decoded).toBe(body); // unchanged - no CRLF restore applied, no byte re-encoded
+  });
+
+  it('should leave JSON and urlencoded body line endings untouched', () => {
+    const jsonRequest = parseRequest(
+      'POST /api HTTP/1.1\nHost: example.com\nContent-Type: application/json\n\n{"a":1}',
+      false
+    );
+    expect(jsonRequest.options.body).toBe('{"a":1}');
+
+    const formRequest = parseRequest(
+      'POST /api HTTP/1.1\nHost: example.com\nContent-Type: application/x-www-form-urlencoded\n\na=1&b=2',
+      false
+    );
+    expect(formRequest.options.body).toBe('a=1&b=2');
   });
 
   it('should filter sec- and proxy- prefixed headers', () => {

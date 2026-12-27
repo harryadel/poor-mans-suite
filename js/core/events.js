@@ -97,6 +97,7 @@ export const EVENT_NAMES = {
     UI_THEME_CHANGED: 'ui:theme-changed',
     UI_VIEW_SWITCHED: 'ui:view-switched',
     UI_LAYOUT_TOGGLED: 'ui:layout-toggled',
+    UI_LAYOUT_MODE_CHANGED: 'ui:layout-mode-changed',
     UI_REQUEST_SELECTED: 'ui:request-selected',
     UI_UPDATE_REQUEST_CONTENT: 'ui:update-request-content',
     UI_GET_REQUEST_CONTENT: 'ui:get-request-content',
@@ -112,6 +113,10 @@ export const EVENT_NAMES = {
     NETWORK_REQUEST_CAPTURED: 'network:request-captured',
     NETWORK_RESPONSE_RECEIVED: 'network:response-received',
     NETWORK_ERROR: 'network:error',
+
+    // Repeater context events
+    REPEATER_CONTEXT_ACTIVATED: 'repeater-context:activated',
+    REPEATER_CONTEXT_INVALIDATED: 'repeater-context:invalidated',
     
     // State events
     STATE_REQUESTS_CLEARED: 'state:requests-cleared',

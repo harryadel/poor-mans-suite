@@ -7,6 +7,7 @@
     <title>Poor Man's Suite</title>
     <link rel="stylesheet" href="css/panel.css">
     <link rel="stylesheet" href="css/json-viewer.css">
+    <link rel="stylesheet" href="css/multipart-attachments.css">
     <!-- Highlight.js for syntax highlighting -->
     <link rel="stylesheet" href="css/github-dark.min.css" id="hljs-style">
     <script src="lib/highlight.min.js"></script>
@@ -16,8 +17,9 @@
     <!-- Promotional Banner -->
     <div id="promo-banner" class="promo-banner">
         <div class="promo-content">
-            <span>Poor Man's Suite is GPLv3+ free software with no warranty. View the
-                <a href="https://github.com/harryadel/poor-mans-suite" target="_blank">source and license</a>.</span>
+            <span>Enjoying Poor Man's Suite? Support the project with a
+                <a href="https://github.com/harryadel/poor-mans-suite" target="_blank">star on GitHub</a> or by
+                <a href="https://github.com/sponsors/harryadel" target="_blank">sponsoring</a>.</span>
         </div>
         <button id="close-banner" class="close-banner" title="Dismiss">×</button>
     </div>
@@ -54,14 +56,17 @@
                         </button>
                         <button id="llm-chat-toggle-btn" class="icon-btn ai-icon-btn" title="Poor Man's Suite AI Assistance">
                             <svg class="ai-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M12 2C8.13 2 5 5.13 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.87-3.13-7-7-7z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                                <circle cx="9" cy="9" r="1" fill="currentColor"/>
-                                <circle cx="15" cy="9" r="1" fill="currentColor"/>
-                                <path d="M9 13c.5.5 1.5 1 3 1s2.5-.5 3-1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                                <circle class="ai-sparkle ai-sparkle-1" cx="4" cy="6" r="0.8" fill="currentColor"/>
-                                <circle class="ai-sparkle ai-sparkle-2" cx="20" cy="8" r="0.8" fill="currentColor"/>
-                                <circle class="ai-sparkle ai-sparkle-3" cx="6" cy="18" r="0.8" fill="currentColor"/>
-                                <circle class="ai-sparkle ai-sparkle-4" cx="18" cy="20" r="0.8" fill="currentColor"/>
+                                <line x1="12" y1="2.5" x2="12" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                <circle cx="12" cy="2.5" r="1" fill="currentColor"/>
+                                <rect x="5" y="6" width="14" height="11" rx="3" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                                <circle cx="9.5" cy="11" r="1.2" fill="currentColor"/>
+                                <circle cx="14.5" cy="11" r="1.2" fill="currentColor"/>
+                                <path d="M9.5 14.5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                <path d="M2.5 10v4M21.5 10v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                <circle class="ai-sparkle ai-sparkle-1" cx="4" cy="4" r="0.8" fill="currentColor"/>
+                                <circle class="ai-sparkle ai-sparkle-2" cx="20" cy="4" r="0.8" fill="currentColor"/>
+                                <circle class="ai-sparkle ai-sparkle-3" cx="5" cy="21" r="0.8" fill="currentColor"/>
+                                <circle class="ai-sparkle ai-sparkle-4" cx="19" cy="21" r="0.8" fill="currentColor"/>
                             </svg>
                         </button>
                         <button id="toggle-sidebar-btn" class="icon-btn" title="Hide sidebar">
@@ -195,9 +200,26 @@
 
         <!-- Sidebar Resize Handle -->
         <div class="resize-handle sidebar-resize-handle"></div>
+        <!-- Drawer backdrop (compact layout) -->
+        <div id="drawer-backdrop" class="drawer-backdrop"></div>
 
         <!-- Main Content: Vertical Split (Top: Request/Response, Bottom: Bulk Replay) -->
         <div class="main-content">
+            <!-- Compact layout: pane tabs, request list toggle, selected request -->
+            <div id="compact-tab-bar" class="compact-tab-bar">
+                <button id="compact-list-btn" class="icon-btn compact-list-btn" title="Request list (Ctrl/Cmd+Shift+L)" aria-label="Toggle request list" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                        <path d="M3 4h4v16H3V4zm5 0h16v2H8V4zm0 6h16v2H8v-2zm0 6h16v2H8v-2z" />
+                    </svg>
+                </button>
+                <div class="compact-tabs" role="tablist" aria-label="Panes"></div>
+                <div id="selected-request-summary" class="selected-request-summary" hidden></div>
+                <button id="compact-chat-btn" class="icon-btn compact-chat-btn" title="Poor Man's Suite AI Assistance" aria-label="Toggle AI chat">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                        <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z" />
+                    </svg>
+                </button>
+            </div>
             <!-- Top Section: Request/Response Split View -->
             <div class="split-view-container">
                 <!-- Request Editor (Top/Left) -->
@@ -205,7 +227,7 @@
                     <div class="pane-header">
                         <h3>Request</h3>
                         <div class="header-actions">
-                            <button id="show-sidebar-btn" class="icon-btn show-sidebar-btn" title="Show sidebar" aria-label="Show sidebar" style="display: none;">
+                            <button id="show-sidebar-btn" class="icon-btn show-sidebar-btn" data-no-overflow title="Show sidebar" aria-label="Show sidebar" style="display: none;">
                                 <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                                     <path d="M3 4h4v16H3V4zm5 0h16v2H8V4zm0 6h16v2H8v-2zm0 6h16v2H8v-2z" />
                                 </svg>
@@ -266,7 +288,23 @@
                                     <path d="M3 5v14h18V5H3zm16 12h-6V7h6v10zm-8 0H5V7h6v10z" fill="currentColor" />
                                 </svg>
                             </button>
-                            <button id="send-btn" class="primary-btn">Send</button>
+                            <div class="dropdown-menu-container layout-mode-container">
+                                <button id="layout-mode-btn" class="icon-btn" title="Layout: Automatic">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                                        <path d="M4 4h16v4H4V4zm0 6h16v10H4V10zm2 2v6h12v-6H6z" />
+                                    </svg>
+                                </button>
+                                <div id="layout-mode-menu" class="dropdown-content layout-mode-menu">
+                                    <div class="dropdown-item" data-layout-mode="auto">Automatic (fit to panel)</div>
+                                    <div class="dropdown-item" data-layout-mode="wide">Wide (three columns)</div>
+                                    <div class="dropdown-item" data-layout-mode="compact">Compact (tabs and drawer)</div>
+                                </div>
+                            </div>
+                            <div class="dropdown-menu-container header-overflow" hidden>
+                                <button type="button" class="icon-btn header-overflow-btn" title="More actions" aria-label="More actions">&#8943;</button>
+                                <div class="dropdown-content header-overflow-menu"></div>
+                            </div>
+                            <button id="send-btn" class="primary-btn" data-no-overflow>Send</button>
                         </div>
                     </div>
                     <div class="pane-tabs">
@@ -275,6 +313,7 @@
                         <button class="view-tab" data-view="hex" data-pane="request">Hex</button>
                     </div>
                     <div class="pane-body">
+                        <div id="multipart-attachments-bar" class="multipart-attachments-bar" hidden></div>
                         <div class="editor-container">
                             <div id="req-view-pretty" class="view-content active">
                                 <div id="raw-request-input" contenteditable="true" class="editor" spellcheck="false">
@@ -314,7 +353,7 @@
                     <div class="pane-header">
                         <h3>Response</h3>
                         <div class="header-actions">
-                            <div class="header-badges">
+                            <div class="header-badges" data-no-overflow>
                                 <span id="res-status" class="status-badge"></span>
                                 <span id="res-time" class="time-badge"></span>
                                 <span id="res-size" class="size-badge"></span>
@@ -370,6 +409,10 @@
                                     <div class="theme-menu-item" data-theme="high-contrast">🔆 High Contrast</div>
                                     <div class="theme-menu-item" data-theme="terminal">🖥️ Terminal</div>
                                 </div>
+                            </div>
+                            <div class="dropdown-menu-container header-overflow" hidden>
+                                <button type="button" class="icon-btn header-overflow-btn" title="More actions" aria-label="More actions">&#8943;</button>
+                                <div class="dropdown-content header-overflow-menu"></div>
                             </div>
                         </div>
                     </div>
@@ -458,6 +501,22 @@
                             </button>
                         </div>
                     </div>
+                    <div id="llm-chat-model-bar" class="llm-chat-model-bar">
+                        <label class="llm-chat-model-field">
+                            <span>Provider</span>
+                            <select id="llm-chat-provider-select" class="llm-chat-model-select" aria-label="AI provider"></select>
+                        </label>
+                        <label class="llm-chat-model-field llm-chat-model-field-grow">
+                            <span>Model</span>
+                            <select id="llm-chat-model-select" class="llm-chat-model-select" aria-label="AI model"></select>
+                        </label>
+                        <button id="llm-chat-model-reload" type="button" class="icon-btn" title="Reload models" aria-label="Reload models">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                                <path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.74 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+                            </svg>
+                        </button>
+                        <span id="llm-chat-model-status" class="llm-chat-model-status" role="status"></span>
+                    </div>
                     <div class="pane-body llm-chat-body">
                         <div id="llm-chat-reference-container" class="llm-chat-reference-container" style="display: none;">
                             <div class="llm-chat-reference-header">
@@ -470,7 +529,7 @@
                             </div>
                             <div class="llm-chat-reference-checkboxes"></div>
                         </div>
-                        <div id="llm-chat-messages" class="llm-chat-messages"></div>
+                        <div id="llm-chat-messages" class="llm-chat-messages" role="log" aria-label="AI conversation" aria-live="polite" aria-relevant="additions text" aria-busy="false" tabindex="0"></div>
                         <div class="llm-chat-input-container">
                             <div class="llm-chat-input-wrapper">
                                 <textarea id="llm-chat-input" class="llm-chat-input" placeholder="Ask me anything about the selected request..." rows="1"></textarea>
@@ -480,8 +539,11 @@
                                     </svg>
                                 </button>
                             </div>
-                            <div class="llm-chat-disclaimer">Poor Man's Suite can make mistakes. Check important information.</div>
-                            <button id="llm-chat-clear-btn" class="llm-chat-clear-btn" title="Clear conversation">Clear</button>
+                            <div class="llm-chat-input-actions">
+                                <button id="llm-chat-prepare-bulk-replay-btn" class="llm-chat-prepare-bulk-replay-btn" type="button">Prepare Bulk Replay</button>
+                                <div class="llm-chat-disclaimer">Poor Man's Suite can make mistakes. Check important information.</div>
+                                <button id="llm-chat-clear-btn" class="llm-chat-clear-btn" type="button" title="Clear conversation">Clear</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -493,7 +555,10 @@
             <!-- Bulk Replay Pane (Bottom) -->
             <div id="bulk-replay-pane" class="pane bulk-replay-pane" style="display: none;">
                 <div class="pane-header">
-                    <h3>Bulk Replay Results</h3>
+                    <div class="bulk-replay-title">
+                        <h3>Bulk Replay Results</h3>
+                        <span id="bulk-run-status" class="bulk-run-status" role="status" aria-live="polite"></span>
+                    </div>
                     <div class="header-actions">
                         <div class="progress-container">
                             <div id="bulk-progress-bar" class="progress-bar"></div>
@@ -518,12 +583,36 @@
                         <table id="bulk-results-table">
                             <thead>
                                 <tr>
-                                    <th>ID</th>
-                                    <th>Payload</th>
-                                    <th>Status</th>
-                                    <th>Size</th>
-                                    <th>Time</th>
-                                    <th>Matches</th>
+                                    <th scope="col" data-sort-key="id" aria-sort="none">
+                                        <button type="button" class="bulk-sort-button" aria-label="Sort by ID">
+                                            <span>ID</span><span class="bulk-sort-indicator" aria-hidden="true"></span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" data-sort-key="payload" aria-sort="none">
+                                        <button type="button" class="bulk-sort-button" aria-label="Sort by Payload">
+                                            <span>Payload</span><span class="bulk-sort-indicator" aria-hidden="true"></span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" data-sort-key="status" aria-sort="none">
+                                        <button type="button" class="bulk-sort-button" aria-label="Sort by Status">
+                                            <span>Status</span><span class="bulk-sort-indicator" aria-hidden="true"></span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" data-sort-key="size" aria-sort="none">
+                                        <button type="button" class="bulk-sort-button" aria-label="Sort by Size">
+                                            <span>Size</span><span class="bulk-sort-indicator" aria-hidden="true"></span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" data-sort-key="time" aria-sort="none">
+                                        <button type="button" class="bulk-sort-button" aria-label="Sort by Time">
+                                            <span>Time</span><span class="bulk-sort-indicator" aria-hidden="true"></span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" data-sort-key="matches" aria-sort="none">
+                                        <button type="button" class="bulk-sort-button" aria-label="Sort by Matches">
+                                            <span>Matches</span><span class="bulk-sort-indicator" aria-hidden="true"></span>
+                                        </button>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -597,6 +686,38 @@
                 <button class="close-modal">&times;</button>
             </div>
             <div class="modal-body">
+                <section id="bulk-chat-review" class="bulk-chat-review" aria-labelledby="bulk-chat-review-title" hidden>
+                    <div class="bulk-chat-review-heading">
+                        <div>
+                            <p class="bulk-chat-review-eyebrow">Chat-prepared draft</p>
+                            <h4 id="bulk-chat-review-title">Review before starting traffic</h4>
+                        </div>
+                        <span class="bulk-chat-review-limit">Hard maximum: <strong id="bulk-review-hard-limit">1,000 requests</strong></span>
+                    </div>
+                    <dl class="bulk-chat-review-summary">
+                        <div><dt>Source</dt><dd id="bulk-review-source"></dd></div>
+                        <div><dt>Snapshot ID</dt><dd id="bulk-review-snapshot-id"></dd></div>
+                        <div><dt>Target URL</dt><dd id="bulk-review-target"></dd></div>
+                        <div><dt>Scheme</dt><dd id="bulk-review-scheme"></dd></div>
+                        <div><dt>Mode</dt><dd id="bulk-review-mode"></dd></div>
+                        <div><dt>Projected requests</dt><dd id="bulk-review-projected-count"></dd></div>
+                        <div><dt>Response matchers</dt><dd id="bulk-review-matcher-count"></dd></div>
+                        <div><dt>Continuation guards</dt><dd id="bulk-review-guard-summary"></dd></div>
+                    </dl>
+                    <div class="bulk-chat-review-template">
+                        <p>Marked request template</p>
+                        <pre id="bulk-review-template"></pre>
+                    </div>
+                    <div class="bulk-chat-review-notices" aria-label="Bulk Replay confirmation and permission notices">
+                        <p><strong>Start Attack is a separate confirmation.</strong> Opening or editing this review sends no requests.</p>
+                        <p>After confirmation, optional host permission may be requested before traffic starts.</p>
+                    </div>
+                    <div id="bulk-review-validation" class="bulk-chat-review-validation" role="status" aria-live="polite">
+                        <p id="bulk-review-status"></p>
+                        <ul id="bulk-review-errors" hidden></ul>
+                    </div>
+                </section>
+
                 <!-- Attack Type Selection -->
                 <div class="form-group">
                     <label>Attack Type</label>
@@ -622,7 +743,9 @@
                         Case sensitive
                     </label>
                     <p class="help-text">Contains matches text anywhere in the response body. Whole response requires
-                        the complete body to equal the matcher. Longer overlapping phrases take priority.</p>
+                        the complete body to equal the matcher. Longer overlapping phrases take priority. Mark Continue
+                        on one or more matchers to keep replaying while any marked matcher matches; replay stops after
+                        recording the first response that matches none.</p>
                 </div>
 
                 <!-- Payload Positions -->
@@ -670,6 +793,7 @@
                 </div>
             </div>
             <div class="modal-footer">
+                <button type="button" id="cancel-bulk-review-btn" class="secondary-btn" hidden>Cancel Review</button>
                 <button id="start-attack-btn" class="primary-btn">Start Attack</button>
             </div>
         </div>
@@ -754,6 +878,11 @@
                     </div>
                 </div>
                 <div id="opencode-settings" class="provider-settings" style="display: none;">
+                    <div class="setup-note">
+                        <p class="help-text">OpenCode needs a local server. Install OpenCode, connect a model provider with the <code>/connect</code> command inside OpenCode, then start the server from an empty directory:</p>
+                        <pre class="setup-command"><code>OPENCODE_SERVER_PASSWORD="choose-a-password" opencode serve --hostname 127.0.0.1 --port 4096</code></pre>
+                        <p class="help-text">Enter the same password below. See the <a href="https://github.com/harryadel/poor-mans-suite#opencode-setup" target="_blank" rel="noopener">OpenCode Setup guide</a> to launch with an isolated home that keeps your personal AGENTS.md and CLAUDE.md out of the session.</p>
+                    </div>
                     <div class="form-group">
                         <label for="opencode-base-url">Server URL</label>
                         <input type="text" id="opencode-base-url" class="form-control" placeholder="http://127.0.0.1:4096">
@@ -766,7 +895,7 @@
                     <div class="form-group">
                         <label for="opencode-password">Server Password</label>
                         <input type="password" id="opencode-password" class="form-control" placeholder="OPENCODE_SERVER_PASSWORD">
-                        <p class="help-text">Stored locally and sent only to the configured loopback server.</p>
+                        <p class="help-text">Stored locally and sent only to the configured loopback server. OpenCode 2.x always requires one: use the password printed when the server starts, or set OPENCODE_SERVER_PASSWORD.</p>
                     </div>
                     <div class="form-group">
                         <label for="opencode-model">Available Model</label>
