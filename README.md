@@ -246,11 +246,11 @@ OpenCode sessions are kept while their Poor Man's Suite request chat is active a
 
 
 ## Permissions & Privacy
-- **Required**: `storage` keeps OpenCode cleanup retries durable across service-worker and browser restarts.
+- **Required**: `storage` keeps OpenCode cleanup retries durable across service-worker and browser restarts, and remembers the upload capture setting.
 - **Required**: `scripting` runs the upload capture scripts. It gives no access to any site until you grant `<all_urls>`.
 - **Optional**: `webRequest` for multi-tab capture; `<all_urls>` for multi-tab capture, cross-origin replay, and approved loopback OpenCode access.
 - **Optional**: `https://api.openai.com/*` when you configure the direct OpenAI Codex provider.
-- **Upload capture**: While `<all_urls>` is granted, the extension reads the contents of files you upload on any site, even with DevTools closed, so file uploads can be replayed exactly. Files are held in memory only while the panel is open, never sent to us, and leave your browser only when you replay the request. Turn off multi-tab capture or remove site access to stop it. See [PRIVACY.md](PRIVACY.md#upload-capture).
+- **Upload capture**: While `<all_urls>` is granted, the extension reads the contents of files you upload on any site, even with DevTools closed, so file uploads can be replayed exactly. Files are held in memory only while the panel is open, never sent to us, and leave your browser only when you replay the request. It is on by default; turn off **Capture uploaded files for replay** in Settings to stop it. See [PRIVACY.md](PRIVACY.md#upload-capture).
 - **Data**: Stored locally; no tracking/analytics.  
 - **AI**: Your credentials stay local; request/response content is sent only to the provider you choose when you invoke AI features. When using OpenCode, the selected OpenCode model may be backed by a cloud provider.
 

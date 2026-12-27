@@ -17,7 +17,7 @@ export function initMultiTabCapture() {
             multiTabBtn.style.color = 'var(--accent-color)';
         } else {
             multiTabBtn.classList.remove('active');
-            multiTabBtn.title = "Enable Multi-tab Capture";
+            multiTabBtn.title = "Enable Multi-tab Capture (also captures uploaded files unless turned off in Settings)";
             multiTabBtn.style.color = '';
         }
     }

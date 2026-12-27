@@ -217,6 +217,7 @@ export async function handleSendRequest(options = {}) {
                             <h3 style="margin-top: 0;">Permission Required</h3>
                             <p>To replay requests to any domain, Poor Man's Suite needs the <code>&lt;all_urls&gt;</code> permission.</p>
                             <p>This permission is optional and only requested when you use this feature.</p>
+                            <p>It also lets Poor Man's Suite read the files you upload on any site, even with DevTools closed, so uploads can be replayed. You can turn this off in Settings.</p>
                             <button id="grant-perm-btn" class="primary-btn" style="margin-top: 10px;">Grant Permission & Retry</button>
                         </div>
                     `;

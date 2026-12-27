@@ -20,7 +20,7 @@ The following data is stored locally on your device:
 
 - **Captured HTTP Requests**: Stored in memory only, cleared when you close DevTools
 - **Uploaded Files**: Contents of files you upload to websites, only while all-sites access is granted and only in memory. See [Upload Capture](#upload-capture)
-- **User Preferences**: Theme, layout, filter, and dismissed-banner preferences
+- **User Preferences**: Theme, layout, filter, upload capture, and dismissed-banner preferences
 - **Attack Surface Results** (Optional): If you run the AI attack surface analysis, its latest categories and reasoning, which can describe the requests analyzed, are kept in `localStorage`
 - **AI API Keys** (Optional): If you choose to use AI features, your API keys, provider addresses, and model choices are stored locally in `localStorage`
 - **OpenCode Session Cleanup State**: Active Poor Man's Suite OpenCode session identifiers and connection settings are held in Chrome local storage until cleanup succeeds so retries survive extension and browser restarts
@@ -30,12 +30,12 @@ The following data is stored locally on your device:
 
 Chrome does not give extensions the contents of uploaded files, so Poor Man's Suite reads them from the page in order to replay a file upload exactly.
 
-- **When it is active**: Only while you have granted access to all sites (`<all_urls>`), which the extension requests for multi-tab capture, Bulk Replay, and replaying requests to other sites. Granting that access turns upload capture on; there is no separate switch.
+- **When it is active**: Only while you have granted access to all sites (`<all_urls>`), which the extension requests for multi-tab capture, Bulk Replay, and replaying requests to other sites. Upload capture is on by default once you grant that access, and you can turn it off separately in Settings.
 - **Where it runs**: On every website you visit, in all tabs and frames, including while DevTools is closed.
 - **What it reads**: The names and contents of files sent through page uploads, together with the destination URL, method, form field name, and time. Uploads over 10 MB or 50 files are skipped.
 - **Where it goes**: To the open Poor Man's Suite panel, which holds it in memory until you close DevTools at the latest. If no panel is open, it is discarded. It is never written to disk by the extension or sent to us.
 - **When it leaves your browser**: Only when you replay the request with **Send** or **Bulk Replay**, which sends the files to the destination in that request.
-- **How to turn it off**: Turn off multi-tab capture, or remove the extension's site access in Chrome's extension settings. Pages that are already open stop being read once you reload them.
+- **How to turn it off**: Turn off **Capture uploaded files for replay** in the panel's Settings. This applies immediately, including to pages that are already open, and leaves other features working. Turning off multi-tab capture or removing the extension's site access in Chrome also stops it, once pages that are already open are reloaded.
 
 ### What We DON'T Collect
 
@@ -75,10 +75,10 @@ If you choose to use the AI-powered features (chat, Request Explanation, Attack 
 
 Poor Man's Suite has two required permissions, and requests broader network permissions only when you use a feature that needs them:
 
-- **`storage`**: Required for durable OpenCode session-cleanup retries
+- **`storage`**: Required for durable OpenCode session-cleanup retries and the upload capture setting
 - **`scripting`**: Required to run the [upload capture](#upload-capture) scripts. It gives no access to any website until you grant `<all_urls>`
 - **`webRequest`**: Requested when you enable multi-tab capture or grant access to retry a failed replay
-- **`<all_urls>`**: Requested when you enable multi-tab capture, start Bulk Replay, or replay requests outside the inspected origin; it also covers an approved loopback OpenCode origin. Granting it turns on [upload capture](#upload-capture) on all sites
+- **`<all_urls>`**: Requested when you enable multi-tab capture, start Bulk Replay, or replay requests outside the inspected origin; it also covers an approved loopback OpenCode origin. Granting it also turns on [upload capture](#upload-capture) on all sites unless you turned that off in Settings
 - **`https://api.openai.com/*`**: Requested when you configure the direct OpenAI Codex provider
 - The combination of **`webRequest`** and **`<all_urls>`** allows the extension to capture network requests from all tabs
 - You can revoke these permissions at any time through Chrome's extension settings

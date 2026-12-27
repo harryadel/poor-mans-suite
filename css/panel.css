@@ -1601,6 +1601,24 @@ body.theme-transitioning img {
     margin: 4px 0 0;
 }
 
+.settings-section {
+    padding-top: 15px;
+    border-top: 1px solid var(--border-color);
+}
+
+.form-group .settings-switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+    color: var(--text-color);
+    cursor: pointer;
+}
+
+.settings-switch input {
+    margin: 0;
+}
+
 .setup-note {
     margin-bottom: 12px;
 }
